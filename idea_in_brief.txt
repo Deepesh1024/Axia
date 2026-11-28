@@ -1,0 +1,15 @@
+CreditLens: a multimodal AI underwriting agent for India's "credit-invisible" small businesses.
+
+Problem: Most of India's ~6 crore MSMEs can't get formal loans. Their real financial history sits in messy evidence: handwritten khata ledgers, photographed GST invoices, scanned bank-statement PDFs, UPI screenshots and supplier bills. Banks can't read this at scale, so underwriting is slow, manual and biased toward borrowers who already have credit, and the result is a credit gap of roughly ₹25 lakh crore.
+
+Solution: CreditLens is an agentic copilot built on Gemini's native multimodal, long-context understanding. A borrower uploads whatever they have (photos, PDFs, even a voice note in Hindi or Kannada). A team of specialised agents then:
+1. Extracts transactions from every document into structured data.
+2. Reconciles them across sources (ledger vs. bank vs. GST) to rebuild true monthly cash flow.
+3. Flags tampering and inconsistencies, such as edited PDFs, mismatched totals or duplicate invoices.
+4. Writes an explainable credit memo with a risk score, where every claim links back to the exact region of the source document that supports it.
+
+A loan officer gets a cited, auditable memo in minutes instead of days, and the borrower gets plain-language feedback on how to become more creditworthy.
+
+Why it matters: faster and cheaper underwriting for lenders, fairer access for first-time borrowers, and transparency that fits RBI's expectations for responsible, explainable AI in lending.
+
+Sprint prototype: an upload-to-memo flow on real-looking sample documents, with an agent pipeline, a fraud-flag demo and an officer dashboard.
