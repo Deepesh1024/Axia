@@ -16,7 +16,9 @@ import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import LedgerEntry, as_utc
+from ..llm.interface import gemini_embed
 from ..objectstore import sha256_json
 from ..util import jsonable
 
@@ -146,23 +148,30 @@ def _structured_key(payload: dict) -> dict:
 
 def find_similar(s: Session, text: str, payload: dict | None = None, kinds=("hypothesis", "spec", "experiment"),
                  threshold: float = 0.35, exclude: set[str] | None = None) -> list[dict]:
-    """Bag-of-words cosine similarity + structured match on (signal, outcome, universe).
+    """Semantic similarity (Gemini embeddings when configured + online, bag-of-words cosine fallback)
+    plus structured match on (signal, outcome, universe).
 
-    Method is deterministic and documented: score = 0.6*cosine(text) + 0.4*structured_overlap,
-    where structured_overlap is the share of non-null (signal, outcome, universe) fields that match.
-    The threshold (0.35) was chosen by inspection, not calibrated; see TASKS.md.
+    Score = 0.6*cosine(text) + 0.4*structured_overlap, where structured_overlap is the share of non-null
+    (signal, outcome, universe) fields that match.
     """
     exclude = exclude or set()
     rows = [r for k in kinds for r in list_latest(s, k) if r.entry_id not in exclude]
     if not rows:
         return []
-    docs = [_tokens(text)] + [_tokens((r.title or "") + " " + str((r.payload or {}).get("statement", ""))) for r in rows]
-    vocab = {t: i for i, t in enumerate(sorted({t for d in docs for t in d}))}
-    q = _vec(docs[0], vocab)
+    raw_docs = [text] + [((r.title or "") + " " + str((r.payload or {}).get("statement", ""))).strip() for r in rows]
+    emb = gemini_embed(raw_docs, model=settings.gemini_embedding_text_model, task_type="SEMANTIC_SIMILARITY")
+    if emb is not None and len(emb) == len(raw_docs):
+        cos_scores = [float(emb[0] @ emb[i + 1]) for i in range(len(rows))]
+        sim_method = f"gemini:{settings.gemini_embedding_text_model}"
+    else:
+        docs = [_tokens(d) for d in raw_docs]
+        vocab = {t: i for i, t in enumerate(sorted({t for d in docs for t in d}))}
+        q = _vec(docs[0], vocab)
+        cos_scores = [float(q @ _vec(d, vocab)) for d in docs[1:]]
+        sim_method = "bow_cosine"
     key_q = _structured_key(payload or {})
     out = []
-    for r, d in zip(rows, docs[1:]):
-        cos = float(q @ _vec(d, vocab))
+    for r, cos in zip(rows, cos_scores):
         key_r = _structured_key(r.payload or {})
         fields = [f for f in key_q if key_q[f] is not None and key_r.get(f) is not None]
         struct = (sum(key_q[f] == key_r[f] for f in fields) / len(fields)) if fields else 0.0
@@ -170,6 +179,6 @@ def find_similar(s: Session, text: str, payload: dict | None = None, kinds=("hyp
         if score >= threshold:
             out.append({"entry_id": r.entry_id, "kind": r.kind, "version": r.version, "status": r.status,
                         "title": r.title, "score": round(score, 3), "text_cosine": round(cos, 3),
-                        "structured_overlap": round(struct, 3),
+                        "structured_overlap": round(struct, 3), "similarity_method": sim_method,
                         "outcome_summary": (r.payload or {}).get("decision") or (r.payload or {}).get("status_reason")})
     return sorted(out, key=lambda x: -x["score"])[:10]

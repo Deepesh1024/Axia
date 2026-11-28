@@ -3,40 +3,206 @@
 @tailwind utilities;
 
 :root {
-  --bg: 10 12 14;
-  --panel: 16 19 22;
-  --panel-2: 21 26 30;
-  --line: 34 41 48;
-  --fg: 212 218 224;
-  --muted: 138 148 158;
-  --dim: 91 100 109;
-  --amber: 224 176 74;
-  --up: 76 195 138;
-  --down: 239 100 97;
-  --info: 106 169 233;
-  --syn: 197 138 249;
+  /* Primary 1: Deep Obsidian Slate */
+  --bg: 9 11 14;
+  --panel: 15 19 24;
+  --panel-2: 21 27 34;
+  --line: 33 42 52;
+  /* Primary 2: Sovereign Gold & Crisp Ivory */
+  --amber: 216 169 75;
+  --fg: 232 236 240;
+  --muted: 142 154 168;
+  --dim: 92 104 118;
+  /* Ambient Accent: Deep Teal */
+  --ambient: 45 212 191;
+  /* Semantic Data */
+  --up: 52 211 153;
+  --down: 248 113 113;
+  --info: 96 165 250;
+  --syn: 192 132 252;
+  /* Typography & Golden Ratio rhythm (1.618) */
+  --phi: 1.618;
   --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-sans: "IBM Plex Sans", ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, -apple-system, sans-serif;
   color-scheme: dark;
 }
 
-html, body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
-body { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-* { scrollbar-color: #2a3138 transparent; scrollbar-width: thin; }
-::selection { background: #e0b04a44; }
+html, body {
+  background-color: rgb(var(--bg));
+  color: rgb(var(--fg));
+  overflow-x: hidden;
+}
+
+body {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(ellipse 68% 36% at 62% -6%, rgba(45, 212, 191, 0.085), transparent 72%),
+    radial-gradient(ellipse 46% 30% at 18% 0%, rgba(216, 169, 75, 0.055), transparent 68%);
+  background-attachment: fixed;
+}
+
+* { scrollbar-color: rgba(142, 154, 168, 0.25) transparent; scrollbar-width: thin; }
+::selection { background: rgba(216, 169, 75, 0.28); color: rgb(var(--fg)); }
+
+@keyframes axiaEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes axiaDrawerOpen {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scaleY(0.97);
+    transform-origin: top center;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+    transform-origin: top center;
+  }
+}
+
+@keyframes axiaRowIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ambientPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.45);
+    opacity: 0.95;
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(45, 212, 191, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes goldPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(216, 169, 75, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(216, 169, 75, 0);
+  }
+}
 
 @layer components {
-  .panel { @apply bg-ink-1 border border-ink-line; }
-  .panel-h { @apply flex items-center justify-between px-3 py-1.5 border-b border-ink-line text-2xs uppercase tracking-[0.12em] text-fg-muted; }
-  .btn { @apply inline-flex items-center gap-1.5 px-2.5 py-1 border border-ink-line bg-ink-2 text-fg hover:border-amber hover:text-amber disabled:opacity-40 disabled:pointer-events-none transition-colors; }
-  .btn-primary { @apply border-amber/60 text-amber hover:bg-amber hover:text-ink-0; }
-  .input { @apply bg-ink-0 border border-ink-line px-2 py-1 text-fg placeholder:text-fg-dim focus:outline-none focus:border-amber; }
+  .panel {
+    @apply bg-ink-1/95 border border-ink-line rounded-[3px] relative transition-colors duration-200;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px -16px rgba(0, 0, 0, 0.75);
+  }
+  .panel:hover {
+    border-color: rgba(216, 169, 75, 0.24);
+  }
+  .panel-ambient {
+    border-color: rgba(45, 212, 191, 0.28);
+    box-shadow: inset 0 1px 0 rgba(45, 212, 191, 0.09), 0 12px 32px -18px rgba(45, 212, 191, 0.16);
+  }
+  .panel-h {
+    @apply flex items-center justify-between px-[13px] py-[8px] border-b border-ink-line text-2xs uppercase tracking-[0.14em] text-fg-muted bg-ink-2/40;
+  }
+
+  .btn {
+    @apply relative overflow-hidden inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-ink-line bg-ink-2/90 text-fg rounded-[3px] select-none cursor-pointer;
+    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, color 180ms ease, background-color 180ms ease, box-shadow 200ms ease;
+  }
+  .btn:hover:not(:disabled) {
+    @apply border-amber/70 text-amber bg-ink-2;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px -6px rgba(216, 169, 75, 0.3);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.968);
+    box-shadow: 0 0 0 2px rgba(216, 169, 75, 0.18);
+  }
+  .btn:disabled {
+    @apply opacity-40 pointer-events-none;
+  }
+
+  .btn-primary {
+    @apply border-amber/65 text-amber bg-amber/10;
+    box-shadow: inset 0 1px 0 rgba(216, 169, 75, 0.14);
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply bg-amber text-ink-0 border-amber;
+    box-shadow: 0 6px 20px -6px rgba(216, 169, 75, 0.52);
+  }
+
+  .btn-ambient {
+    @apply border-ambient/45 text-ambient bg-ambient/10;
+  }
+  .btn-ambient:hover:not(:disabled) {
+    @apply border-ambient bg-ambient/20 text-fg;
+    box-shadow: 0 6px 20px -6px rgba(45, 212, 191, 0.42);
+  }
+
+  .input {
+    @apply bg-ink-0/90 border border-ink-line rounded-[3px] px-2.5 py-1.5 text-fg placeholder:text-fg-dim focus:outline-none focus:border-amber transition-all duration-150;
+  }
+  .input:focus {
+    box-shadow: 0 0 0 2px rgba(216, 169, 75, 0.14);
+  }
+
   .tbl { @apply w-full border-collapse text-[12px]; }
-  .tbl th { @apply text-left font-normal text-2xs uppercase tracking-wider text-fg-dim px-2 py-1 border-b border-ink-line sticky top-0 bg-ink-1; }
-  .tbl td { @apply px-2 py-[3px] border-b border-ink-line/60 align-top; }
-  .tbl tr:hover td { @apply bg-ink-2; }
+  .tbl th {
+    @apply text-left font-normal text-2xs uppercase tracking-[0.11em] text-fg-dim px-2.5 py-2 border-b border-ink-line sticky top-0 bg-ink-1/95 backdrop-blur-sm z-10;
+  }
+  .tbl td {
+    @apply px-2.5 py-[6px] border-b border-ink-line/55 align-top transition-colors duration-150;
+  }
+  .tbl tbody tr {
+    transition: background-color 140ms ease, transform 140ms ease;
+  }
+  .tbl tbody tr:hover td {
+    @apply bg-ink-2/90;
+  }
+  .tbl tbody tr.row-click {
+    @apply cursor-pointer;
+  }
+  .tbl tbody tr.row-click:active td {
+    background-color: rgba(216, 169, 75, 0.08);
+  }
+
   .num { @apply tabular-nums text-right; }
-  .prose-x { font-family: var(--font-sans); font-size: 13px; line-height: 1.55; }
-  .kv { @apply grid grid-cols-[150px_1fr] gap-x-3 gap-y-1; }
+  .prose-x { font-family: var(--font-sans); font-size: 13px; line-height: 1.58; }
+  .kv { @apply grid grid-cols-[150px_1fr] gap-x-3 gap-y-1.5; }
   .kv > dt { @apply text-fg-dim text-2xs uppercase tracking-wider pt-[2px]; }
+
+  .axia-enter {
+    animation: axiaEnter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .axia-drawer {
+    animation: axiaDrawerOpen 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .axia-row {
+    animation: axiaRowIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .stagger-1 { animation-delay: 45ms; }
+  .stagger-2 { animation-delay: 90ms; }
+  .stagger-3 { animation-delay: 135ms; }
+  .stagger-4 { animation-delay: 180ms; }
+  .stagger-5 { animation-delay: 225ms; }
+  .pulse-dot {
+    animation: ambientPulse 2.4s ease-in-out infinite;
+  }
+  .pulse-gold {
+    animation: goldPulse 2.2s ease-in-out infinite;
+  }
 }

@@ -14,15 +14,16 @@ PROJECT_DIR = BACKEND_DIR.parent
 
 
 def _load_dotenv() -> None:
-    env_file = BACKEND_DIR / ".env"
-    if not env_file.exists():
-        return
-    for line in env_file.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    # Load backend/.env first, then workspace-root .env as fallback without overriding explicit env vars.
+    for env_file in (BACKEND_DIR / ".env", PROJECT_DIR.parent / ".env"):
+        if not env_file.exists():
             continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        for line in env_file.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 _load_dotenv()
@@ -33,6 +34,15 @@ def _bool(name: str, default: bool = False) -> bool:
     if v is None:
         return default
     return v.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _default_llm_provider() -> str:
+    explicit = os.environ.get("EPISTEMIC_LLM_PROVIDER")
+    if explicit:
+        return explicit
+    if os.environ.get("GEMINI_API_KEY"):
+        return "gemini"
+    return "none"
 
 
 @dataclass(frozen=True)
@@ -51,9 +61,19 @@ class Settings:
     fred_api_key: str | None = field(default_factory=lambda: os.environ.get("FRED_API_KEY") or None)
     allow_network: bool = field(default_factory=lambda: _bool("EPISTEMIC_ALLOW_NETWORK", True))
     # LLM (model-agnostic; "none" = deterministic template engine, no LLM)
-    llm_provider: str = field(default_factory=lambda: os.environ.get("EPISTEMIC_LLM_PROVIDER", "none"))
-    llm_model: str | None = field(default_factory=lambda: os.environ.get("EPISTEMIC_LLM_MODEL") or None)
-    llm_api_key: str | None = field(default_factory=lambda: os.environ.get("EPISTEMIC_LLM_API_KEY") or None)
+    llm_provider: str = field(default_factory=_default_llm_provider)
+    llm_model: str | None = field(default_factory=lambda: os.environ.get("EPISTEMIC_LLM_MODEL") or os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash")
+    llm_api_key: str | None = field(default_factory=lambda: os.environ.get("EPISTEMIC_LLM_API_KEY") or os.environ.get("GEMINI_API_KEY") or None)
+    # Gemini specialized model roles
+    gemini_api_key: str | None = field(default_factory=lambda: os.environ.get("GEMINI_API_KEY") or os.environ.get("EPISTEMIC_LLM_API_KEY") or None)
+    gemini_model: str = field(default_factory=lambda: os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
+    gemini_pro_model: str = field(default_factory=lambda: os.environ.get("GEMINI_PRO_MODEL", "gemini-3.1-pro-preview"))
+    gemini_fast_model: str = field(default_factory=lambda: os.environ.get("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"))
+    gemini_decision_model: str = field(default_factory=lambda: os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-1"))
+    gemini_research_model: str = field(default_factory=lambda: os.environ.get("GEMINI_RESEARCH_MODEL", "deep-research-preview-04-2026"))
+    gemini_research_max_model: str = field(default_factory=lambda: os.environ.get("GEMINI_RESEARCH_MAX_MODEL", "deep-research-max-preview-04-2026"))
+    gemini_embedding_model: str = field(default_factory=lambda: os.environ.get("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2"))
+    gemini_embedding_text_model: str = field(default_factory=lambda: os.environ.get("GEMINI_EMBEDDING_TEXT_MODEL", "gemini-embedding-001"))
     # Security
     api_token: str | None = field(default_factory=lambda: os.environ.get("EPISTEMIC_API_TOKEN") or None)
     cors_origins: tuple[str, ...] = field(default_factory=lambda: tuple(

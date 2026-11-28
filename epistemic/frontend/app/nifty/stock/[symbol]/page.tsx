@@ -20,25 +20,28 @@ export default function Stock() {
       <Err e={error} />
       {s && (
         <>
-          <div className="panel flex flex-wrap">
+          <div className="panel axia-enter stagger-1 flex flex-wrap">
             <Stat label="p* beat Nifty" value={num(s.p_star, 3)} tone={s.p_star > 0.5 ? "up" : undefined} />
             <Stat label="quant model" value={num(s.p_main, 3)} />
-            <Stat label="Gemini juror" value={s.p_gemini == null ? "—" : num(s.p_gemini, 3)} sub="LIVE weeks only" />
+            <Stat label="Gemini 3.8 juror" value={s.p_gemini == null ? "—" : num(s.p_gemini, 3)} sub="LIVE weeks only" />
+            <Stat label="Decision-1" value={s.p_decision == null ? "—" : num(s.p_decision, 3)}
+              sub={s.decision_detail?.red_flag_prob != null ? `red-flag ${pct(s.decision_detail.red_flag_prob, 1)}` : "0-token calibrated"}
+              tone={s.p_decision != null ? "ambient" : undefined} />
             <Stat label="expected excess" value={pct(s.mu, 2)} sub={`± ${pct(s.sigma, 1)} (residual sd)`} />
             <Stat label="sector C" value={num(s.sector_confidence?.C, 2)} sub={`posterior ${pct(s.sector_confidence?.posterior_mean, 1)}`} />
             <Stat label="last 12 weeks" value={`${s.recent_record.absolute_hits}/${s.recent_record.weeks}`} sub="p*>0.5 matched outcome" />
           </div>
           <div className="text-[12.5px] prose-x text-fg-muted">{(s.reasons || []).join("; ")}</div>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-            <Panel title="Why: logit contributions in the quant model (this week)">
+          <div className="grid grid-cols-1 xl:grid-cols-golden gap-[21px]">
+            <Panel className="stagger-2" title="Why: logit contributions in the quant model (this week)">
               <Bars data={contrib} x="feature" y="v" fmt={(v) => v.toFixed(2)} height={220} />
               <div className="text-2xs text-fg-dim">Positive bars push toward beating the Nifty. Coefficients are re-fitted each week on past weeks only.</div>
             </Panel>
-            <Panel title="Jurors (probability of beating Nifty)" bodyClass="">
+            <Panel className="stagger-3" title="Jurors (probability of beating Nifty)" bodyClass="">
               <table className="tbl"><tbody>
-                {[["jury p*", s.p_star], ["quant model", s.p_main], ...Object.entries(s.jurors), ["Gemini (anonymised)", s.p_gemini]].map(([k, v]: Any) => (
+                {[["jury p*", s.p_star], ["quant model", s.p_main], ...Object.entries(s.jurors), ["Gemini 3.8 (anonymised)", s.p_gemini], ["Decision-1 (0-token)", s.p_decision]].map(([k, v]: Any) => (
                   <tr key={k}><td>{k}</td><td className="num">{v == null ? "—" : num(v, 3)}</td>
-                    <td className="w-48">{v != null && <div className="relative h-2 bg-ink-2"><div className={`absolute h-2 ${v > 0.5 ? "bg-up left-1/2" : "bg-down"}`} style={v > 0.5 ? { width: `${(v - 0.5) * 200}%` } : { right: "50%", width: `${(0.5 - v) * 200}%` }} /></div>}</td></tr>))}
+                    <td className="w-48">{v != null && <div className="relative h-2 bg-ink-2 rounded-[2px]"><div className={`absolute h-2 rounded-[2px] ${v > 0.5 ? "bg-up left-1/2" : "bg-down"}`} style={v > 0.5 ? { width: `${(v - 0.5) * 200}%` } : { right: "50%", width: `${(0.5 - v) * 200}%` }} /></div>}</td></tr>))}
               </tbody></table>
               <table className="tbl mt-2"><thead><tr><th>feature (as of decision)</th><th className="num">value</th></tr></thead><tbody>
                 {Object.entries(s.features || {}).map(([k, v]: Any) => <tr key={k}><td className="text-fg-muted">{k}</td><td className="num">{v == null ? "—" : num(v, 4)}</td></tr>)}

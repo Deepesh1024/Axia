@@ -23,6 +23,9 @@ import pandas as pd
 from scipy import stats
 from sklearn.feature_extraction.text import HashingVectorizer
 
+from ..config import settings
+from ..llm.interface import gemini_embed
+
 STATE = ["inv_growth", "rev_growth", "gross_margin", "gm_change_yoy", "inv_to_rev"]
 METHODS = ["structured", "euclidean", "mahalanobis", "trajectory", "embedding", "composite"]
 LIMITATIONS = [
@@ -86,8 +89,17 @@ def _distances(method: str, q, pool: pd.DataFrame, mu, sd, cov_inv, hv) -> np.nd
                 out[j] = 1 - np.corrcoef(tq, (t - t.mean()) / t.std())[0, 1]
         return out
     if method == "embedding":
-        V = hv.transform([_state_text(r) for _, r in pool.iterrows()])
-        vq = hv.transform([_state_text(q)])
+        texts = [_state_text(r) for _, r in pool.iterrows()]
+        q_text = _state_text(q)
+        uniq = list(dict.fromkeys([q_text, *texts]))
+        emb = gemini_embed(uniq, model=settings.gemini_embedding_model)
+        if emb is not None and len(emb) == len(uniq):
+            lookup = {t: emb[i] for i, t in enumerate(uniq)}
+            vq = lookup[q_text]
+            V = np.vstack([lookup[t] for t in texts])
+            return 1 - (V @ vq)
+        V = hv.transform(texts)
+        vq = hv.transform([q_text])
         return 1 - (V @ vq.T).toarray().ravel()
     if method == "composite":
         ranks = [stats.rankdata(_distances(m, q, pool, mu, sd, cov_inv, hv)) for m in ("euclidean", "trajectory", "structured")]

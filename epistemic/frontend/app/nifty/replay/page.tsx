@@ -31,7 +31,7 @@ export default function Replay() {
             <Stat label="absolute hit rate" value={pct(w.hit_rate, 0)} sub="p* > 0.5 vs beat Nifty (base-rate sensitive)" />
             {Object.entries(w.tiers).map(([k, v]) => <Stat key={k} label={k.replaceAll("_", " ").toLowerCase()} value={v as number} />)}
           </div>
-          <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-3">
+          <div className="grid grid-cols-1 xl:grid-cols-golden gap-[21px]">
             <Panel title={`Calls made ${day(w.decision_date)} vs outcome (${variant === "H1" ? "next 5 sessions" : "next 4 weeks"})`} bodyClass="max-h-[520px] overflow-auto">
               <table className="tbl">
                 <thead><tr><th>stock</th><th>sector</th><th>tier</th><th className="num">p*</th><th className="num">excess vs Nifty</th><th>outcome</th></tr></thead>

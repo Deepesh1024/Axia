@@ -19,3 +19,8 @@ next-env.d.ts
 # secrets
 .env
 **/.env
+
+# OS & local tooling
+.DS_Store
+**/.DS_Store
+.claude/

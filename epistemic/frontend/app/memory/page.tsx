@@ -30,10 +30,10 @@ function Memory() {
           <button className="btn btn-primary" disabled={q.length < 5} onClick={async () => { try { setSim(await post("/ledger/similar", { text: q })); } catch (e) { setErr((e as Error).message); } }}>search</button>
         </div>
         {sim && (sim.length ? (
-          <table className="tbl mt-2"><thead><tr><th>entry</th><th>status</th><th className="num">score</th><th className="num">text cos</th><th className="num">structured</th><th>what happened</th></tr></thead>
-            <tbody>{sim.map((s) => <tr key={s.entry_id}><td><LedgerLink id={s.entry_id} /><div className="prose-x text-2xs text-fg-muted">{s.title}</div></td><td><Badge v={s.status} /></td><td className="num">{num(s.score, 2)}</td><td className="num">{num(s.text_cosine, 2)}</td><td className="num">{num(s.structured_overlap, 2)}</td>
+          <table className="tbl mt-2"><thead><tr><th>entry</th><th>status</th><th>method</th><th className="num">score</th><th className="num">text cos</th><th className="num">structured</th><th>what happened</th></tr></thead>
+            <tbody>{sim.map((s) => <tr key={s.entry_id}><td><LedgerLink id={s.entry_id} /><div className="prose-x text-2xs text-fg-muted">{s.title}</div></td><td><Badge v={s.status} /></td><td className="text-2xs text-ambient">{s.similarity_method || "bow_cosine"}</td><td className="num">{num(s.score, 2)}</td><td className="num">{num(s.text_cosine, 2)}</td><td className="num">{num(s.structured_overlap, 2)}</td>
               <td className="prose-x text-[12px] text-fg-muted">{Array.isArray(s.outcome_summary) ? s.outcome_summary.join("; ") : s.outcome_summary?.reasons ? s.outcome_summary.reasons.join("; ") : "—"}</td></tr>)}</tbody></table>
-        ) : <div className="text-fg-dim mt-2">Nothing similar in the ledger (threshold 0.35; method: 0.6·bag-of-words cosine + 0.4·structured signal/outcome/universe overlap).</div>)}
+        ) : <div className="text-fg-dim mt-2">Nothing similar in the ledger (threshold 0.35; method: 0.6·semantic/cosine + 0.4·structured overlap).</div>)}
       </Panel>
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-3">
         <Panel title="Entries (latest version)" bodyClass="max-h-[70vh] overflow-auto">

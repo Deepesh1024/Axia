@@ -3,10 +3,10 @@ import Link from "next/link";
 import { ReactNode, useState } from "react";
 import { Any, Job } from "@/lib/api";
 
-export function Panel({ title, right, children, className = "", bodyClass = "p-3" }:
-  { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
+export function Panel({ title, right, children, className = "", bodyClass = "p-[13px]", ambient = false }:
+  { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; bodyClass?: string; ambient?: boolean }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel axia-enter ${ambient ? "panel-ambient" : ""} ${className}`}>
       {title !== undefined && <header className="panel-h"><span>{title}</span><span className="normal-case tracking-normal">{right}</span></header>}
       <div className={`overflow-x-auto ${bodyClass}`}>{children}</div>
     </section>
@@ -15,13 +15,16 @@ export function Panel({ title, right, children, className = "", bodyClass = "p-3
 
 export function PageHead({ code, title, sub, right }: { code: string; title: string; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-4 border-b border-ink-line pb-2 mb-3">
+    <div className="axia-enter flex flex-wrap items-end justify-between gap-[21px] border-b border-ink-line pb-[13px] mb-[13px] relative">
       <div>
-        <div className="text-2xs text-fg-dim tracking-[0.2em]">{code}</div>
-        <h1 className="text-[15px] text-fg">{title}</h1>
-        {sub && <div className="text-fg-muted text-[12px] mt-0.5 max-w-4xl prose-x">{sub}</div>}
+        <div className="flex items-center gap-2 text-2xs text-ambient/90 tracking-[0.22em] uppercase">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-ambient pulse-dot" />
+          <span>{code}</span>
+        </div>
+        <h1 className="text-[21px] leading-[1.3] font-display font-medium tracking-[-0.015em] text-fg mt-0.5">{title}</h1>
+        {sub && <div className="text-fg-muted text-[12.5px] mt-1 max-w-4xl prose-x">{sub}</div>}
       </div>
-      {right}
+      {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
     </div>
   );
 }
@@ -48,16 +51,22 @@ const STATUS_COLOR: Record<string, string> = {
 
 export function Badge({ v, title }: { v: string | null | undefined; title?: string }) {
   if (!v) return <span className="text-fg-dim">—</span>;
-  return <span title={title} className={`inline-block border px-1.5 leading-[16px] text-2xs uppercase tracking-wider whitespace-nowrap ${STATUS_COLOR[v] || "text-fg-muted border-ink-line"}`}>{v.replaceAll("_", " ")}</span>;
+  const livePulse = v === "LIVE" || v === "running";
+  return (
+    <span title={title} className={`inline-flex items-center gap-1 border rounded-[2px] px-1.5 leading-[17px] text-2xs uppercase tracking-wider whitespace-nowrap transition-transform duration-150 ${STATUS_COLOR[v] || "text-fg-muted border-ink-line"}`}>
+      {livePulse && <span className={`inline-block w-1.5 h-1.5 rounded-full ${v === "LIVE" ? "bg-ink-0 animate-pulse" : "bg-amber pulse-gold"}`} />}
+      {v.replaceAll("_", " ")}
+    </span>
+  );
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" | "amber" }) {
-  const c = tone === "up" ? "text-up" : tone === "down" ? "text-down" : tone === "amber" ? "text-amber" : "text-fg";
+export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" | "amber" | "ambient" }) {
+  const c = tone === "up" ? "text-up" : tone === "down" ? "text-down" : tone === "amber" ? "text-amber" : tone === "ambient" ? "text-ambient" : "text-fg";
   return (
-    <div className="px-3 py-2 border-r border-ink-line last:border-r-0 min-w-[120px]">
-      <div className="text-2xs uppercase tracking-wider text-fg-dim">{label}</div>
-      <div className={`text-[17px] tabular-nums ${c}`}>{value}</div>
-      {sub && <div className="text-2xs text-fg-muted">{sub}</div>}
+    <div className="px-[13px] py-[10px] border-r border-ink-line/80 last:border-r-0 min-w-[126px] transition-colors duration-150 hover:bg-ink-2/60">
+      <div className="text-2xs uppercase tracking-[0.12em] text-fg-dim">{label}</div>
+      <div className={`text-[21px] leading-[1.25] font-display tabular-nums mt-0.5 ${c}`}>{value}</div>
+      {sub && <div className="text-2xs text-fg-muted mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -65,7 +74,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
 export function SynBanner({ show }: { show: boolean }) {
   if (!show) return null;
   return (
-    <div className="border border-syn/60 bg-syn/10 text-syn px-3 py-1.5 mb-3 text-[12px]">
+    <div className="axia-enter border border-syn/60 bg-syn/10 text-syn px-3 py-1.5 mb-3 text-[12px] rounded-[3px]">
       SYNTHETIC DATA — generated by a documented process for demonstration and method testing. Not real market data.
     </div>
   );
@@ -74,28 +83,31 @@ export function SynBanner({ show }: { show: boolean }) {
 export function JobBox({ job, label }: { job: Job | null; label?: string }) {
   if (!job) return null;
   return (
-    <div className="panel p-2 text-[12px]">
-      <div className="flex items-center gap-2 mb-1">
+    <div className="panel panel-ambient axia-drawer p-[13px] text-[12px]">
+      <div className="flex items-center gap-2 mb-1.5">
         <Badge v={job.status} /> <span className="text-fg-muted">{label || job.kind} {job.id}</span>
       </div>
-      <ol className="text-fg-muted max-h-40 overflow-auto">
-        {job.progress?.map((p, i) => <li key={i}><span className="text-fg-dim">{p.t.slice(11, 19)}</span> {p.msg}</li>)}
+      <ol className="text-fg-muted max-h-40 overflow-auto space-y-0.5">
+        {job.progress?.map((p, i) => <li key={i} className="axia-row"><span className="text-ambient/80">{p.t.slice(11, 19)}</span> {p.msg}</li>)}
       </ol>
-      {job.error && <pre className="text-down whitespace-pre-wrap text-2xs mt-1 max-h-48 overflow-auto">{job.error}</pre>}
+      {job.error && <pre className="text-down whitespace-pre-wrap text-2xs mt-1.5 max-h-48 overflow-auto">{job.error}</pre>}
     </div>
   );
 }
 
 export function Err({ e }: { e: string | null }) {
-  return e ? <div className="border border-down/50 text-down px-2 py-1 text-[12px] my-2">{e}</div> : null;
+  return e ? <div className="axia-drawer border border-down/50 bg-down/5 text-down px-3 py-1.5 text-[12px] my-2 rounded-[3px]">{e}</div> : null;
 }
 
 export function Json({ data, label = "raw json", open = false }: { data: Any; label?: string; open?: boolean }) {
   const [o, setO] = useState(open);
   return (
     <div className="text-2xs">
-      <button className="text-fg-dim hover:text-amber" onClick={() => setO(!o)}>{o ? "▾" : "▸"} {label}</button>
-      {o && <pre className="mt-1 p-2 bg-ink-0 border border-ink-line overflow-auto max-h-[420px] text-fg-muted">{JSON.stringify(data, null, 2)}</pre>}
+      <button className="inline-flex items-center gap-1.5 text-fg-dim hover:text-amber transition-all duration-150 active:scale-95" onClick={() => setO(!o)}>
+        <span className={`inline-block transition-transform duration-200 ${o ? "rotate-90 text-amber" : ""}`}>▸</span>
+        <span>{label}</span>
+      </button>
+      {o && <pre className="axia-drawer mt-1.5 p-2.5 bg-ink-0 border border-ink-line rounded-[3px] overflow-auto max-h-[420px] text-fg-muted">{JSON.stringify(data, null, 2)}</pre>}
     </div>
   );
 }
@@ -145,10 +157,10 @@ export function LedgerLink({ id }: { id: string }) {
 
 export function Tabs({ tabs, value, onChange }: { tabs: string[]; value: string; onChange: (t: string) => void }) {
   return (
-    <div className="flex border-b border-ink-line mb-2">
+    <div className="flex flex-wrap border-b border-ink-line mb-2">
       {tabs.map((t) => (
         <button key={t} onClick={() => onChange(t)}
-          className={`px-3 py-1 text-2xs uppercase tracking-wider border-b-2 -mb-px ${value === t ? "border-amber text-amber" : "border-transparent text-fg-muted hover:text-fg"}`}>
+          className={`px-3 py-1.5 text-2xs uppercase tracking-wider border-b-2 -mb-px transition-all duration-150 active:scale-[0.97] ${value === t ? "border-amber text-amber bg-amber/5" : "border-transparent text-fg-muted hover:text-fg hover:bg-ink-2/50"}`}>
           {t}
         </button>
       ))}

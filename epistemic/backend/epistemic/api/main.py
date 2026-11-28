@@ -23,6 +23,7 @@ from ..hypotheses.schema import Hypothesis
 from ..lab.lifecycle import DECISION_RULE, STATES
 from ..ledger import ledger
 from ..llm.interface import llm
+from ..objectstore import store
 from ..providers.registry import all_providers
 from ..pulse import service as pulse
 from ..research.executor import get_panel
@@ -654,3 +655,83 @@ def nifty_gemini_probe(_: str = Depends(auth)):
         store.put_json("nifty/gemini_probe.json", jsonable(res))
         return {"effective_knowledge_horizon": res["effective_knowledge_horizon"]}
     return {"job_id": queue.submit("nifty_gemini_probe", fn, {})}
+
+
+@app.post("/api/nifty/gemini/decision")
+def nifty_gemini_decision(_: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+
+    def fn(progress):
+        L = nse_desk.latest()
+        live = L["live_decision_date"]
+        progress("fetching live news for anonymised decision packets")
+        news_by = {}
+        for c in L["constituents"]:
+            try:
+                news_by[c["symbol"]] = nse_news.for_symbol(c["symbol"], include_google=True)
+            except Exception:
+                news_by[c["symbol"]] = []
+        res = nse_gemini.decision_live_week(L, news_by, progress=progress)
+        d = store.get_json("nifty/gemini_decision_live.json") or {"weeks": {}}
+        d["weeks"][live] = res
+        store.put_json("nifty/gemini_decision_live.json", jsonable(d))
+        return {"decision_date": live, "model": res["model"], "scored": len(res["p"]),
+                "abstained": len(res["results"]) - len(res["p"])}
+    return {"job_id": queue.submit("nifty_gemini_decision", fn, {})}
+
+
+@app.post("/api/nifty/gemini/report")
+def nifty_gemini_report(variant: str = "H1", _: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+    v = _variant(variant)
+    try:
+        res = nse_gemini.weekly_report(nse.overview(v), nse.track(v), nse.portfolio_view(v))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    store.put_json(f"nifty/weekly_report_{v}.json", jsonable(res))
+    return ok(res)
+
+
+@app.get("/api/nifty/gemini/report")
+def nifty_gemini_report_get(variant: str = "H1", _: str = Depends(auth)):
+    v = _variant(variant)
+    return ok(store.get_json(f"nifty/weekly_report_{v}.json") or {})
+
+
+@app.post("/api/nifty/news/claims")
+def nifty_news_claims(symbol: str | None = None, limit: int = Query(20, ge=1, le=50), _: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+    if symbol and not re.fullmatch(r"[A-Za-z0-9&\-]{1,20}", symbol):
+        raise HTTPException(400, "invalid symbol")
+    items = nse.live_news(symbol)["items"]
+    try:
+        return ok(nse_gemini.extract_news_claims(items, limit=limit))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+class ResearchIn(BaseModel):
+    query: str = Field(..., min_length=5, max_length=2000)
+    max_depth: bool = False
+
+
+@app.post("/api/nifty/research")
+def nifty_research(body: ResearchIn, _: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+
+    def fn(progress):
+        res = nse_gemini.run_deep_research(body.query, max_depth=body.max_depth, progress=progress)
+        saved = store.get_json("nifty/deep_research.json") or {"reports": []}
+        saved["reports"] = [res, *saved.get("reports", [])[:19]]
+        store.put_json("nifty/deep_research.json", jsonable(saved))
+        return res
+    return {"job_id": queue.submit("nifty_deep_research", fn, {})}
+
+
+@app.get("/api/nifty/research")
+def nifty_research_list(_: str = Depends(auth)):
+    return ok(store.get_json("nifty/deep_research.json") or {"reports": []})

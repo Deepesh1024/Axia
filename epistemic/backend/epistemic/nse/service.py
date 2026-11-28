@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from ..config import settings
 from ..objectstore import store
 from . import gemini, news
 from .desk import GEMINI_KEY, latest
@@ -38,11 +39,13 @@ def overview(variant: str = "H1") -> dict:
     conf = L["confidence"].get(live, {})
     ctx = next((c for c in L["context"] if str(c["decision_date"]).startswith(live)), {})
     gem = store.get_json(GEMINI_KEY) or {}
+    dec = store.get_json("nifty/gemini_decision_live.json") or {}
     calls = []
     for p in sorted(rows, key=lambda r: -r["p_star"]):
         top = sorted((p.get("contrib") or {}).items(), key=lambda kv: -abs(kv[1]))[:3]
         calls.append({"symbol": p["symbol"], "name": p["name"], "group": p["group"], "tier": p["tier"],
                       "p_star": _r(p["p_star"]), "p_main": _r(p["p_main"]), "p_gemini": _r(p.get("p_gemini")),
+                      "p_decision": _r((dec.get("weeks", {}).get(live, {}).get("p") or {}).get(p["symbol"])),
                       "mu": _r(p["mu"], 5), "reasons": p.get("tier_reasons"),
                       "jurors": {k[2:]: _r(v) for k, v in p.items() if k.startswith("p_M")},
                       "top_drivers": [{"feature": f, "logit_contribution": _r(v)} for f, v in top],
@@ -53,6 +56,8 @@ def overview(variant: str = "H1") -> dict:
             "market_context": ctx, "tiers": dict(Counter(c["tier"] for c in calls)), "calls": calls,
             "gemini_juror": {"used": bool(gem.get("weeks", {}).get(live)), "configured": gemini.available(),
                              "model": gemini.model_name()},
+            "decision_model": {"used": bool(dec.get("weeks", {}).get(live)), "configured": gemini.available(),
+                               "model": settings.gemini_decision_model},
             "skill_claim": L["scores"]["replay_52w"].get("skill_claim"), "disclaimer": L["disclaimer"],
             "data": L["data"], "generated_at": L["generated_at"]}
 
@@ -110,11 +115,15 @@ def stock(symbol: str, variant: str = "H1") -> dict:
         raise LookupError(f"{symbol} is not in the Nifty 50 desk")
     cur = rows[-1]
     conf = L["confidence"].get(L["live_decision_date"], {}).get("sectors", {}).get(cur["group"], {})
+    dec = (store.get_json("nifty/gemini_decision_live.json") or {}).get("weeks", {}).get(L["live_decision_date"], {})
+    dec_res = (dec.get("results") or {}).get(symbol)
     scored = [r for r in rows if r.get("y") is not None]
     last12 = scored[-12:]
     return {"symbol": symbol, "name": cur["name"], "group": cur["group"], "decision_date": cur["decision_date"],
             "tier": cur["tier"], "action": ACTION.get(cur["tier"]), "reasons": cur.get("tier_reasons"),
             "p_star": _r(cur["p_star"]), "p_main": _r(cur["p_main"]), "p_gemini": _r(cur.get("p_gemini")),
+            "p_decision": _r((dec.get("p") or {}).get(symbol)),
+            "decision_detail": dec_res,
             "mu": _r(cur["mu"], 5), "sigma": _r(cur["sigma"], 5),
             "jurors": {k[2:]: _r(v) for k, v in cur.items() if k.startswith("p_M")},
             "contributions": {k: _r(v) for k, v in (cur.get("contrib") or {}).items()},

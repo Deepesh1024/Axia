@@ -136,3 +136,27 @@ def test_backtest_runs_and_real_dataset_without_prices_refuses(synthetic_ds):
     r = backtest(StrategySpec(dataset="synthetic-semis-v1", direction="long_short", start=date(2014, 1, 1), end=date(2016, 12, 31)))
     assert r["ok"] and r["mode"] == "BACKTEST" and np.isfinite(r["metrics"]["sharpe"])
     assert not backtest(StrategySpec(dataset="nonexistent"))["ok"]
+
+
+def test_gemini_model_placement_and_offline_guards():
+    from epistemic.config import settings
+    from epistemic.llm.interface import LLMNotConfigured, gemini_decide, gemini_embed, llm
+    from epistemic.nse import gemini as nse_gemini
+
+    desc = llm.describe()
+    assert desc["models"]["llms"]["primary"] == settings.gemini_model == "gemini-3.8-flash"
+    assert desc["models"]["llms"]["pro"] == "gemini-3.1-pro-preview"
+    assert desc["models"]["llms"]["fast"] == "gemini-3.5-flash-lite"
+    assert desc["models"]["decision"] == "gemini-decision-1"
+    assert desc["models"]["research"]["standard"] == "deep-research-preview-04-2026"
+    assert desc["models"]["embedding"]["multimodal"] == "gemini-embedding-2"
+    assert desc["models"]["embedding"]["text"] == "gemini-embedding-001"
+    # conftest sets EPISTEMIC_ALLOW_NETWORK=false, so network calls remain blocked in offline tests
+    assert gemini_embed(["test"]) is None
+    assert not nse_gemini.available()
+    with pytest.raises(LLMNotConfigured):
+        gemini_decide("input", {"q": {"type": "noul", "instructions": "yes?"}})
+    # _text skips thought parts
+    assert nse_gemini._text({"candidates": [{"content": {"parts": [
+        {"text": "hidden", "thought": True}, {"text": "visible"}
+    ]}}]}) == "visible"
