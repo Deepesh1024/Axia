@@ -160,3 +160,30 @@ def test_gemini_model_placement_and_offline_guards():
     assert nse_gemini._text({"candidates": [{"content": {"parts": [
         {"text": "hidden", "thought": True}, {"text": "visible"}
     ]}}]}) == "visible"
+
+
+# ---------------------------------------------------------------- AXIA simulations and command fallback
+def test_simulation_resolves_holdings_and_reports_method():
+    import pytest as _pt
+    from epistemic.nse import simulate
+    try:
+        simulate.closes()
+    except Exception:
+        _pt.skip("NSE data cache not present")
+    w = simulate.resolve([{"symbol": "zomato", "weight": 1}, {"symbol": "INFY", "weight": 3}])
+    assert set(w) == {"ETERNAL", "INFY"} and abs(sum(w.values()) - 1) < 1e-9
+    r = simulate.run([{"symbol": "INFY", "weight": 1}], "forward_range", horizon_weeks=2)
+    q = r["percentiles"]
+    assert q[5] <= q[50] <= q[95] and 0 <= r["p_beat_nifty"] <= 1 and "Replays" in r["method"]
+    with _pt.raises(simulate.HoldingsError):
+        simulate.resolve([{"symbol": "NOTASTOCK"}])
+
+
+def test_command_fallback_parses_names_weights_and_shocks():
+    from epistemic.nse import commands
+    calls = commands._fallback("simulate 50% HDFC Bank, 30% TCS and 20% Reliance for a month", [])
+    assert calls[0][0] == "simulate_portfolio"
+    assert [h["symbol"] for h in calls[0][1]["holdings"]] == ["HDFCBANK", "TCS", "RELIANCE"]
+    shock = commands._fallback("what if the nifty falls 7%", [{"symbol": "ITC", "weight": 1}])[0][1]
+    assert shock["kind"] == "shock" and shock["nifty_move_pct"] == -7.0
+    assert commands._fallback("compare infosys and tcs", [])[0] == ("compare_stocks", {"symbols": ["INFY", "TCS"]})

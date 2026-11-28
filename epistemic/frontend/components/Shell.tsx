@@ -2,18 +2,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useMemo, useState } from "react";
+import CommandBar from "@/components/CommandBar";
 import { GeminiLogo } from "@/components/ui";
 import { Any, pct, post, useFetch, useVariant } from "@/lib/api";
 
 const AXIA = [
-  ["/", "01", "Overview"],
+  ["/", "01", "Today"],
   ["/nifty/recap", "02", "1-Week Recap Video"],
   ["/nifty/news", "03", "News & Mood"],
-  ["/nifty/sectors", "04", "Sectors"],
+  ["/nifty/stocks", "04", "All 50 Stocks"],
   ["/nifty/portfolio", "05", "Portfolio"],
   ["/nifty/ask", "06", "Ask AXIA"],
-  ["/nifty/replay", "07", "Past Results"],
-  ["/nifty/track", "08", "Track Record"],
+  ["/nifty/sectors", "07", "Sectors"],
+  ["/nifty/replay", "08", "Past Results"],
+  ["/nifty/track", "09", "Track Record"],
 ];
 
 function NavItem({ href, k, label, path, badge }: { href: string; k: string; label: string; path: string; badge?: string }) {
@@ -174,6 +176,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         )}
         <main className="flex-1 min-w-0 p-[21px]">
           <div key={path} className="axia-page-in">{children}</div>
+          <CommandBar />
         </main>
       </div>
     </div>

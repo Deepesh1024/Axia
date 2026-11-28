@@ -844,3 +844,35 @@ def nifty_recap_pptx():
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         filename="axia_weekly_recap.pptx",
     )
+
+
+# ================================================================== "Hey Gemini" commands and simulations
+from ..nse import commands as nse_commands  # noqa: E402
+from ..nse import simulate as nse_simulate  # noqa: E402
+
+
+class CommandIn(BaseModel):
+    text: str = Field(..., min_length=2, max_length=600)
+    variant: str = "H1"
+    holdings: list[dict] = Field(default_factory=list, max_length=50)
+
+
+@app.post("/api/axia/command")
+def axia_command(body: CommandIn, _: str = Depends(auth)):
+    return ok(nse_commands.run(body.text, _variant(body.variant), body.holdings))
+
+
+class SimulateIn(BaseModel):
+    holdings: list[dict] = Field(..., min_length=1, max_length=50)
+    kind: str = Field("forward_range", pattern="^(forward_range|backtest|shock)$")
+    horizon_weeks: int = Field(4, ge=1, le=26)
+    months: int = Field(6, ge=1, le=24)
+    nifty_move_pct: float = Field(-5, ge=-30, le=30)
+
+
+@app.post("/api/nifty/simulate")
+def nifty_simulate(body: SimulateIn, _: str = Depends(auth)):
+    try:
+        return ok(nse_simulate.run(body.holdings, body.kind, body.horizon_weeks, body.months, body.nifty_move_pct / 100))
+    except nse_simulate.HoldingsError as e:
+        raise HTTPException(400, str(e))
