@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 10 12 14;
+  --panel: 16 19 22;
+  --panel-2: 21 26 30;
+  --line: 34 41 48;
+  --fg: 212 218 224;
+  --muted: 138 148 158;
+  --dim: 91 100 109;
+  --amber: 224 176 74;
+  --up: 76 195 138;
+  --down: 239 100 97;
+  --info: 106 169 233;
+  --syn: 197 138 249;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+}
+
+html, body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+body { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+* { scrollbar-color: #2a3138 transparent; scrollbar-width: thin; }
+::selection { background: #e0b04a44; }
+
+@layer components {
+  .panel { @apply bg-ink-1 border border-ink-line; }
+  .panel-h { @apply flex items-center justify-between px-3 py-1.5 border-b border-ink-line text-2xs uppercase tracking-[0.12em] text-fg-muted; }
+  .btn { @apply inline-flex items-center gap-1.5 px-2.5 py-1 border border-ink-line bg-ink-2 text-fg hover:border-amber hover:text-amber disabled:opacity-40 disabled:pointer-events-none transition-colors; }
+  .btn-primary { @apply border-amber/60 text-amber hover:bg-amber hover:text-ink-0; }
+  .input { @apply bg-ink-0 border border-ink-line px-2 py-1 text-fg placeholder:text-fg-dim focus:outline-none focus:border-amber; }
+  .tbl { @apply w-full border-collapse text-[12px]; }
+  .tbl th { @apply text-left font-normal text-2xs uppercase tracking-wider text-fg-dim px-2 py-1 border-b border-ink-line sticky top-0 bg-ink-1; }
+  .tbl td { @apply px-2 py-[3px] border-b border-ink-line/60 align-top; }
+  .tbl tr:hover td { @apply bg-ink-2; }
+  .num { @apply tabular-nums text-right; }
+  .prose-x { font-family: var(--font-sans); font-size: 13px; line-height: 1.55; }
+  .kv { @apply grid grid-cols-[150px_1fr] gap-x-3 gap-y-1; }
+  .kv > dt { @apply text-fg-dim text-2xs uppercase tracking-wider pt-[2px]; }
+}

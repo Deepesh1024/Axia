@@ -1,0 +1,21 @@
+# data caches and local databases
+gemini-finance/data/
+epistemic/data/
+*.db
+*.db-shm
+*.db-wal
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# node / next
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# secrets
+.env
+**/.env

@@ -1,0 +1,21 @@
+# Full-stack target. NOT tested in this build (Docker was not available on the dev machine).
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16   # bundles TimescaleDB and pgvector
+    environment: { POSTGRES_USER: epistemic, POSTGRES_PASSWORD: epistemic, POSTGRES_DB: epistemic }
+    ports: ["5432:5432"]
+    volumes: [dbdata:/home/postgres/pgdata]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: epistemic, MINIO_ROOT_PASSWORD: epistemic-secret }
+    ports: ["9000:9000", "9001:9001"]
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  mlflow:
+    image: ghcr.io/mlflow/mlflow
+    command: mlflow server --host 0.0.0.0 --port 5000
+    ports: ["5000:5000"]
+volumes:
+  dbdata: {}
