@@ -1,10 +1,10 @@
 "use client";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Any } from "@/lib/api";
 
 const AXIS = { stroke: "#2d3742", tick: { fill: "#8e9aa8", fontSize: 10, fontFamily: "var(--font-mono)" } };
 const TIP = {
-  contentStyle: { background: "#0f1318", border: "1px solid #212a34", borderRadius: "3px", fontSize: 11, fontFamily: "var(--font-mono)" },
+  contentStyle: { background: "#0f1318", border: "1px solid #212a34", borderRadius: "4px", fontSize: 11, fontFamily: "var(--font-mono)" },
   labelStyle: { color: "#8e9aa8" }, itemStyle: { padding: 0 },
 };
 export const SERIES = ["#d8a94b", "#2dd4bf", "#60a5fa", "#c084fc", "#f87171"];
@@ -28,16 +28,30 @@ export function Lines({ data, x, ys, height = 220, fmt, zero = true, names }:
   );
 }
 
-export function Bars({ data, x, y, height = 180, fmt }: { data: Any[]; x: string; y: string; height?: number; fmt?: (v: number) => string }) {
+export function Bars({ data, x, y, height = 180, fmt, signedColor = false }:
+  { data: Any[]; x: string; y: string; height?: number; fmt?: (v: number) => string; signedColor?: boolean }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="#182028" vertical={false} />
-        <XAxis dataKey={x} {...AXIS} minTickGap={30} />
-        <YAxis {...AXIS} width={56} tickFormatter={fmt} />
+        <XAxis dataKey={x} {...AXIS} minTickGap={16} />
+        <YAxis {...AXIS} width={52} tickFormatter={fmt} />
         <ReferenceLine y={0} stroke="#2d3742" />
         <Tooltip {...TIP} formatter={(v: Any) => (typeof v === "number" && fmt ? fmt(v) : v)} />
-        <Bar dataKey={y} fill="#2dd4bf" radius={[2, 2, 0, 0]} isAnimationActive={true} animationDuration={420} animationEasing="ease-out" />
+        <Bar dataKey={y} radius={[3, 3, 0, 0]} isAnimationActive={true} animationDuration={480} animationEasing="ease-out">
+          {data.map((entry, idx) => (
+            <Cell
+              key={idx}
+              fill={
+                entry.color
+                  ? entry.color
+                  : signedColor
+                    ? (Number(entry[y]) >= 0 ? "#34d399" : "#f87171")
+                    : "#2dd4bf"
+              }
+            />
+          ))}
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

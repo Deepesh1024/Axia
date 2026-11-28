@@ -44,18 +44,19 @@ const STATUS_COLOR: Record<string, string> = {
   FORWARD_PAPER: "text-syn border-syn/50", real: "text-up border-up/40",
   high: "text-down border-down/50", medium: "text-amber border-amber/50", low: "text-fg-muted border-ink-line",
   active: "text-up border-up/40", ceased_periodic_filing: "text-amber border-amber/50", delisted: "text-amber border-amber/50", pending: "text-amber border-amber/50", filled: "text-up border-up/40",
-  PRESCRIBE: "text-ink-0 bg-up border-up", RECOMMEND: "text-up border-up/60", NOT_ADVISED: "text-down border-down/60", NEUTRAL: "text-fg-muted border-ink-line",
-  INSUFFICIENT_EVIDENCE: "text-fg-dim border-ink-line border-dashed", LIVE: "text-ink-0 bg-amber border-amber", REPLAY: "text-info border-info/50",
-  LIVE_COMMITTED: "text-amber border-amber/60", REPLAY_COMMITTED: "text-info border-info/50", SCORED: "text-up border-up/40", "officially confirmed": "text-up border-up/40", corroborated: "text-info border-info/50", "single-source": "text-fg-dim border-ink-line",
+  PRESCRIBE: "text-ink-0 bg-up border-up font-medium", RECOMMEND: "text-up bg-up/10 border-up/60", NOT_ADVISED: "text-down bg-down/10 border-down/60", NEUTRAL: "text-fg-muted bg-ink-2 border-ink-line",
+  INSUFFICIENT_EVIDENCE: "text-fg-dim bg-ink-0/60 border-ink-line/80", LIVE: "text-ink-0 bg-amber border-amber font-semibold", REPLAY: "text-info bg-info/10 border-info/50",
+  LIVE_COMMITTED: "text-amber bg-amber/10 border-amber/60", REPLAY_COMMITTED: "text-info bg-info/10 border-info/50", SCORED: "text-up bg-up/10 border-up/40", "officially confirmed": "text-up bg-up/10 border-up/40", corroborated: "text-info bg-info/10 border-info/50", "single-source": "text-fg-dim bg-ink-0/60 border-ink-line",
 };
 
 export function Badge({ v, title }: { v: string | null | undefined; title?: string }) {
   if (!v) return <span className="text-fg-dim">—</span>;
   const livePulse = v === "LIVE" || v === "running";
+  const label = v === "INSUFFICIENT_EVIDENCE" ? "GATE · HOLD" : v.replaceAll("_", " ");
   return (
-    <span title={title} className={`inline-flex items-center gap-1 border rounded-[2px] px-1.5 leading-[17px] text-2xs uppercase tracking-wider whitespace-nowrap transition-transform duration-150 ${STATUS_COLOR[v] || "text-fg-muted border-ink-line"}`}>
+    <span title={title || v.replaceAll("_", " ")} className={`inline-flex items-center gap-1 border rounded-[3px] px-1.5 leading-[18px] text-[10px] uppercase tracking-wider whitespace-nowrap transition-transform duration-150 ${STATUS_COLOR[v] || "text-fg-muted border-ink-line"}`}>
       {livePulse && <span className={`inline-block w-1.5 h-1.5 rounded-full ${v === "LIVE" ? "bg-ink-0 animate-pulse" : "bg-amber pulse-gold"}`} />}
-      {v.replaceAll("_", " ")}
+      {label}
     </span>
   );
 }
@@ -164,6 +165,86 @@ export function Tabs({ tabs, value, onChange }: { tabs: string[]; value: string;
           {t}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function GeminiLogo({ size = 28, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="axia-gem-grad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2DD4BF" />
+          <stop offset="50%" stopColor="#60A5FA" />
+          <stop offset="100%" stopColor="#D8A94B" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M16 2C16.5 9.8 22.2 15.5 30 16C22.2 16.5 16.5 22.2 16 30C15.5 22.2 9.8 16.5 2 16C9.8 15.5 15.5 9.8 16 2Z"
+        fill="url(#axia-gem-grad)"
+      />
+    </svg>
+  );
+}
+
+function cleanMathAndInline(s: string): string {
+  return s
+    .replace(/\$\\text\{([^}]*)\}_?\{?([^}$]*)\}?\$/g, (_, a, b) => (b ? `${a}${b}` : a))
+    .replace(/\$([^$]+)\$/g, (_, inner) =>
+      inner
+        .replace(/\\text\{([^}]*)\}/g, "$1")
+        .replace(/\\mu/g, "μ")
+        .replace(/\\sigma/g, "σ")
+        .replace(/\^?\*/g, "*")
+        .replace(/[_^{}\\]/g, "")
+    );
+}
+
+function renderInline(text: string): ReactNode[] {
+  const cleaned = cleanMathAndInline(text);
+  const parts = cleaned.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((p, idx) => {
+    if (p.startsWith("**") && p.endsWith("**")) {
+      return <strong key={idx} className="text-fg font-semibold">{p.slice(2, -2)}</strong>;
+    }
+    if (p.startsWith("`") && p.endsWith("`")) {
+      return <code key={idx} className="px-1 py-0.5 bg-ink-0 border border-ink-line rounded-[2px] text-amber text-[11.5px] font-mono">{p.slice(1, -1)}</code>;
+    }
+    return p;
+  });
+}
+
+export function ProseBlock({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <div className="prose-x space-y-2 text-[13px] text-fg-muted leading-[1.6]">
+      {lines.map((raw, i) => {
+        const line = raw.trim();
+        if (!line) return <div key={i} className="h-1" />;
+        if (line === "---") return <hr key={i} className="border-ink-line/70 my-2" />;
+        if (line.startsWith("### ") || line.startsWith("## ")) {
+          const title = line.replace(/^#{2,3}\s+/, "");
+          return <h3 key={i} className="text-[13.5px] font-display font-semibold text-amber pt-1">{renderInline(title)}</h3>;
+        }
+        if (/^[-*•]\s+/.test(line)) {
+          return (
+            <div key={i} className="flex gap-2 pl-2">
+              <span className="text-ambient mt-0.5">•</span>
+              <span className="flex-1">{renderInline(line.replace(/^[-*•]\s+/, ""))}</span>
+            </div>
+          );
+        }
+        if (/^\d+\.\s+/.test(line)) {
+          const m = line.match(/^(\d+\.)\s+(.*)$/);
+          return (
+            <div key={i} className="flex gap-2 pl-1">
+              <span className="text-amber font-mono text-[12px] pt-0.5">{m?.[1]}</span>
+              <span className="flex-1">{renderInline(m?.[2] || "")}</span>
+            </div>
+          );
+        }
+        return <p key={i}>{renderInline(line)}</p>;
+      })}
     </div>
   );
 }

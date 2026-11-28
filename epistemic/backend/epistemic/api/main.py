@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 
@@ -532,6 +532,7 @@ queue.start_scheduler()
 from ..nse import desk as nse_desk  # noqa: E402
 from ..nse import gemini as nse_gemini  # noqa: E402
 from ..nse import news as nse_news  # noqa: E402
+from ..nse import recap as nse_recap  # noqa: E402
 from ..nse import service as nse  # noqa: E402
 
 
@@ -600,9 +601,9 @@ class AskIn(BaseModel):
 
 
 @app.post("/api/nifty/ask")
-def nifty_ask(body: AskIn, _: str = Depends(auth)):
+def nifty_ask(body: AskIn, variant: str = "H1", _: str = Depends(auth)):
     try:
-        return _nse(nse.ask, body.question)
+        return _nse(nse.ask, body.question, _variant(variant))
     except RuntimeError as e:
         raise HTTPException(502, str(e))
 
@@ -735,3 +736,111 @@ def nifty_research(body: ResearchIn, _: str = Depends(auth)):
 @app.get("/api/nifty/research")
 def nifty_research_list(_: str = Depends(auth)):
     return ok(store.get_json("nifty/deep_research.json") or {"reports": []})
+
+
+@app.post("/api/nifty/news/analyze")
+def nifty_news_analyze(_: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+
+    def fn(progress):
+        progress("fetching NSE announcements, insider PIT, RBI, PIB, and markets RSS feeds")
+        nse_news._cache.clear()
+        items = nse_news.fetch_all(max_age_s=60)
+        # Also pull Google News headlines for top 18 Nifty 50 names by model conviction + index heavyweights
+        L = nse_desk.latest()
+        live = L["live_decision_date"]
+        ctx = next((c for c in L["context"] if str(c["decision_date"]).startswith(live)), {})
+        heavy = ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "BHARTIARTL", "SBIN", "LT", "ITC", "HINDUNILVR"]
+        conv = [r["symbol"] for r in sorted(
+            [p for p in L["predictions"] if p["decision_date"].startswith(live)],
+            key=lambda r: -abs(r["p_star"] - 0.5),
+        )[:12]]
+        top_syms = list(dict.fromkeys([*heavy, *conv]))
+        seen = {(x.get("link") or x.get("title")) for x in items}
+        for s in top_syms:
+            try:
+                for g in nse_news.for_symbol(s, include_google=True)[:4]:
+                    k = g.get("link") or g.get("title")
+                    if k not in seen:
+                        seen.add(k)
+                        items.append(g)
+            except Exception:
+                pass
+        res = nse_gemini.analyze_live_news(items, market_context=ctx, max_items=50, progress=progress)
+        store.put_json(nse.NEWS_ANALYSIS_KEY, jsonable(res))
+        return {"analyzed": res["counts"]["analyzed"], "counts": res["counts"], "models": res["models"]}
+    return {"job_id": queue.submit("nifty_news_analyze", fn, {})}
+
+
+@app.get("/api/nifty/news/analyze")
+def nifty_news_analyze_get(_: str = Depends(auth)):
+    return ok(store.get_json(nse.NEWS_ANALYSIS_KEY) or {})
+
+
+@app.post("/api/nifty/stock/{symbol}/analyze")
+def nifty_stock_analyze(symbol: str, variant: str = "H1", _: str = Depends(auth)):
+    if not nse_gemini.available():
+        raise HTTPException(400, "Gemini not configured: set GEMINI_API_KEY in .env and restart the API")
+    if not re.fullmatch(r"[A-Za-z0-9&\-]{1,20}", symbol):
+        raise HTTPException(400, "invalid symbol")
+    sym = symbol.upper().strip()
+    sd = nse.stock(sym, _variant(variant))
+    items = nse.live_news(sym)["items"]
+    try:
+        res = nse_gemini.stock_brief(sd, items)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    store.put_json(f"nifty/stock_memo_{sym}_{_variant(variant)}.json", jsonable(res))
+    return ok(res)
+
+
+@app.get("/api/nifty/recap")
+def nifty_recap_status(_: str = Depends(auth)):
+    return ok(nse_recap.recap_status())
+
+
+@app.post("/api/nifty/recap/ensure")
+def nifty_recap_ensure(force: bool = False, _: str = Depends(auth)):
+    return ok(nse_recap.ensure_background(force=force))
+
+
+@app.get("/api/nifty/recap/video.mp4")
+def nifty_recap_video():
+    if not nse_recap.RECAP_VIDEO_PATH.exists():
+        raise HTTPException(404, "recap video not ready yet")
+    return FileResponse(nse_recap.RECAP_VIDEO_PATH, media_type="video/mp4", filename="axia_weekly_recap.mp4")
+
+
+@app.get("/api/nifty/recap/slide/{idx}.png")
+def nifty_recap_slide(idx: int, download: int = 0):
+    p = nse_recap.RECAP_DIR / f"slide_{idx}.png"
+    if not p.exists():
+        raise HTTPException(404, "slide not found")
+    return FileResponse(p, media_type="image/png", filename=f"axia_recap_slide_{idx + 1}.png" if download else None)
+
+
+@app.get("/api/nifty/recap/audio/{idx}.wav")
+def nifty_recap_audio(idx: int):
+    p = nse_recap.RECAP_DIR / f"seg_{idx}.wav"
+    if not p.exists():
+        raise HTTPException(404, "segment audio not found")
+    return FileResponse(p, media_type="audio/wav")
+
+
+@app.get("/api/nifty/recap/deck.pdf")
+def nifty_recap_pdf():
+    if not nse_recap.RECAP_PDF_PATH.exists():
+        raise HTTPException(404, "recap PDF not ready yet")
+    return FileResponse(nse_recap.RECAP_PDF_PATH, media_type="application/pdf", filename="axia_weekly_recap.pdf")
+
+
+@app.get("/api/nifty/recap/deck.pptx")
+def nifty_recap_pptx():
+    if not nse_recap.RECAP_PPTX_PATH.exists():
+        raise HTTPException(404, "recap PPTX not ready yet")
+    return FileResponse(
+        nse_recap.RECAP_PPTX_PATH,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename="axia_weekly_recap.pptx",
+    )

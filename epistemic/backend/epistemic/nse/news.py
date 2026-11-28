@@ -33,15 +33,64 @@ _cache: dict = {}
 STOP = {"ltd", "limited", "ltd.", "and", "of", "india", "the", "company", "corporation", "industries", "bank",
         "services", "enterprises", "finance", "financial", "insurance", "life"}
 
+# Symbols whose ticker or short word collides with generic words, mutual funds, or other exchanges/entities
+AMBIGUOUS_RULES = {
+    # BSE Ltd. is also the exchange ("BSE Limited"), so count only news ABOUT the company: its own filings
+    # ("BSE Limited: ..."), or its shares/results/dividend. Exchange actions (fines, "stock exchanges") are excluded.
+    "BSE": (r"^bse limited:|\bbse(\s+ltd\.?|\s+limited)?\s+(share|shares|stock|q[1-4]|results?|profit|revenue|dividend|board|ipo)\b|\bbseindia\b",
+            r"national stock exchange|stock exchanges|imposition of fine|fine (by|from|imposed by) bse|nse\s*(&|and)\s*bse|bse\s*(&|and)\s*(nse|national)|bse\s+sensex|listed on bse|bse\s+(500|100|200|smallcap|midcap)"),
+    "RELIANCE": (r"\b(reliance\s+industries|ril)\b", r"\b(reliance\s+(mf|mutual\s+fund|interval|power|infra|infrastructure|home|capital|nippon))\b"),
+    "TRENT": (r"\b(trent\s+(ltd|limited))\b", r"\b(rolls-?royce|trent\s+1000|trent\s+xwb|airbus|boeing)\b"),
+    "BEL": (r"\b(bharat\s+electronics)\b", None),
+    "TITAN": (r"\b(titan\s+(company|ltd|limited|watches|jewellery))\b", None),
+    "ETERNAL": (r"\b(eternal\s+(ltd|limited)|zomato)\b", None),
+}
+
 
 def _aliases():
     out = {}
     for c in constituents():
         # full name without the legal suffix ("HDFC Bank", not "HDFC", which would also match HDFC Life / HDFC AMC)
         full = re.sub(r"\s+(ltd\.?|limited)$", "", c["name"].strip(), flags=re.I).lower()
-        al = {c["symbol"].lower(), full}
+        al = {full} if c["symbol"] in AMBIGUOUS_RULES else {c["symbol"].lower(), full}
         out[c["symbol"]] = (c["name"], al)
     return out
+
+
+def _matches_symbol(sym: str, aliases: set[str], text: str) -> bool:
+    rule = AMBIGUOUS_RULES.get(sym)
+    if rule:
+        inc, exc = rule
+        if exc and re.search(exc, text, re.I):
+            return False
+        # Ambiguous names (e.g. BSE Ltd. vs the BSE exchange) match ONLY on their strict pattern; falling back to the
+        # plain alias ("bse") tagged unrelated exchange news to BSE Ltd.
+        return bool(re.search(inc, text, re.I))
+    return any(re.search(rf"\b{re.escape(x)}\b", text) for x in aliases)
+
+
+def nse_headline(title: str, desc: str, source: str) -> str:
+    """NSE announcement titles are just the company name; the subject sits in the description, e.g.
+    "<Co> has informed the Exchange about <subject> |SUBJECT: <category>" or
+    "Disclosure under Regulation 30 ... - <subject> |SUBJECT: <category>"."""
+    if not source.startswith("NSE") or ":" in title or not desc:
+        return title
+    body, _, category = desc.partition("|SUBJECT:")
+    body = re.sub(r"^.*?informed the Exchange\s+(?:about|regarding|that|of)?\s*", "", body.strip(), flags=re.I)
+    if re.match(r"disclosure under regulation", body, re.I) and " - " in body:
+        body = body.rsplit(" - ", 1)[1]
+    subject = (body.strip() or category.strip()).rstrip(".")
+    return f"{title}: {subject[:180]}" if subject else title
+
+
+def retag(item: dict) -> dict:
+    """Re-apply the current headline and company-matching rules to a stored item (e.g. a cached analysis)."""
+    it = dict(item)
+    it["title"] = nse_headline(it.get("title") or "", it.get("summary") or "", it.get("source") or "")
+    if not (it.get("source") or "").startswith("Google"):
+        text = f"{it['title']} {it.get('summary') or ''}".lower()
+        it["symbols"] = [sym for sym, (_, al) in _aliases().items() if _matches_symbol(sym, al, text)]
+    return it
 
 
 def _parse(xml_bytes: bytes, source: str, tier: str) -> list[dict]:
@@ -58,7 +107,8 @@ def _parse(xml_bytes: bytes, source: str, tier: str) -> list[dict]:
             published = parsedate_to_datetime(pub).astimezone(timezone.utc) if pub else None
         except (TypeError, ValueError):
             published = None
-        items.append({"source": source, "tier": tier, "title": title["text"], "summary": desc["text"][:600],
+        headline = nse_headline(title["text"], desc["text"], source)
+        items.append({"source": source, "tier": tier, "title": headline, "summary": desc["text"][:600],
                       "link": (it.findtext("link") or "").strip(), "published_at": published.isoformat() if published else None,
                       "fetched_at": fetched.isoformat(),
                       "injection_flags": sorted(set(title["injection_flags"]) | set(desc["injection_flags"]))})
@@ -80,16 +130,18 @@ def fetch_all(max_age_s: int = 900) -> list[dict]:
     al = _aliases()
     for it in items:
         text = f"{it['title']} {it['summary']}".lower()
-        it["symbols"] = [s for s, (_, a) in al.items() if any(re.search(rf"\b{re.escape(x)}\b", text) for x in a)]
+        it["symbols"] = [s for s, (_, a) in al.items() if _matches_symbol(s, a, text)]
         it["red_flag_terms"] = sorted({m.group(0).lower() for m in RED_FLAG.finditer(f"{it['title']} {it['summary']}")})
     _cache["all"] = (now, items)
     _cache["errors"] = errors
     return items
 
 
-def google_news(symbol: str, limit: int = 10) -> list[dict]:
+def google_news(symbol: str, limit: int = 8) -> list[dict]:
     name, _ = _aliases()[symbol]
-    url = f"https://news.google.com/rss/search?q={quote_plus(chr(34) + name.replace(' Ltd.', '') + chr(34))}&hl=en-IN&gl=IN&ceid=IN:en"
+    clean_name = re.sub(r"\s+(Ltd\.?|Limited)$", "", name.strip(), flags=re.I)
+    q = f'"{clean_name}" (stock OR share OR NSE OR earnings OR results)'
+    url = f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-IN&gl=IN&ceid=IN:en"
     try:
         r = httpx.get(url, headers={"User-Agent": UA}, timeout=25, follow_redirects=True)
         r.raise_for_status()
@@ -97,9 +149,15 @@ def google_news(symbol: str, limit: int = 10) -> list[dict]:
     except Exception:
         return []
     for it in out:
+        text = f"{it['title']} {it['summary']}".lower()
+        rule = AMBIGUOUS_RULES.get(symbol)
+        if rule and rule[1] and re.search(rule[1], text, re.I):
+            continue
+        if rule and not re.search(rule[0], text, re.I):
+            continue  # ambiguous name (e.g. BSE): keep only items that are clearly about the company
         it["symbols"] = [symbol]
         it["red_flag_terms"] = sorted({m.group(0).lower() for m in RED_FLAG.finditer(it["title"])})
-    return out
+    return [it for it in out if it.get("symbols")]
 
 
 def for_symbol(symbol: str, include_google: bool = True, hours: int = 168) -> list[dict]:

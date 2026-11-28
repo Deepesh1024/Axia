@@ -1,18 +1,17 @@
 "use client";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
-import { Badge, Err, JobBox, PageHead, Panel, Stat } from "@/components/ui";
-import { Any, day, num, pct, post, signed, useFetch, useJob, useVariant } from "@/lib/api";
-
-const ORDER = ["PRESCRIBE", "RECOMMEND", "NEUTRAL", "NOT_ADVISED", "INSUFFICIENT_EVIDENCE"];
+import { Bars } from "@/components/charts";
+import { Badge, Err, GeminiLogo, JobBox, Panel, ProseBlock, Stat } from "@/components/ui";
+import { Any, day, num, pct, post, useFetch, useJob, useVariant } from "@/lib/api";
 
 export default function Desk() {
   const [variant] = useVariant();
   const { data: d, error, reload } = useFetch<Any>(`/nifty/desk?variant=${variant}`, [variant]);
   const { data: rep, reload: reloadRep } = useFetch<Any>(`/nifty/gemini/report?variant=${variant}`, [variant]);
-  const { data: sys } = useFetch<Any>("/system");
+  const { data: recap } = useFetch<Any>("/nifty/recap");
   const { job, start, running } = useJob(() => reload());
-  const [filter, setFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"all" | "news" | "gainers">("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
@@ -20,14 +19,47 @@ export default function Desk() {
 
   const calls = useMemo(() => {
     const q = query.trim().toUpperCase();
-    return (d?.calls || []).filter((c: Any) =>
-      (filter === "all" || c.tier === filter) &&
+    let list = (d?.calls || []).filter((c: Any) =>
+      (viewMode !== "news" || Boolean(c.news)) &&
       (!q || c.symbol.includes(q) || c.name.toUpperCase().includes(q) || c.group.toUpperCase().includes(q))
     );
-  }, [d, filter, query]);
+    if (viewMode === "gainers") {
+      list = [...list].sort((a: Any, b: Any) => (b.rev_1w ?? -9) - (a.rev_1w ?? -9));
+    }
+    return list;
+  }, [d, viewMode, query]);
+
+  const moversChart = useMemo(() => {
+    const sorted = [...(d?.calls || [])].filter((c: Any) => c.rev_1w != null).sort((a: Any, b: Any) => b.rev_1w - a.rev_1w);
+    return [...sorted.slice(0, 4), ...sorted.slice(-4)].map((c: Any) => ({
+      name: c.symbol,
+      pct1w: Number((c.rev_1w * 100).toFixed(2)),
+    }));
+  }, [d]);
+
+  const sectorChart = useMemo(() => {
+    const buckets: Record<string, number[]> = {};
+    for (const c of d?.calls || []) {
+      if (c.mom_3m != null) (buckets[c.group] ||= []).push(c.mom_3m * 100);
+    }
+    return Object.entries(buckets)
+      .map(([g, vals]) => ({
+        sector: g.length > 10 ? g.slice(0, 10) : g,
+        mom3m: Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)),
+      }))
+      .sort((a, b) => b.mom3m - a.mom3m)
+      .slice(0, 8);
+  }, [d]);
+
+  const inTheNews = useMemo(
+    () => (d?.calls || []).filter((c: Any) => c.news).sort((a: Any, b: Any) => (b.news?.avg_bullish || 0) - (a.news?.avg_bullish || 0)).slice(0, 6),
+    [d]
+  );
 
   const ctx = d?.market_context || {};
-  const models = sys?.llm?.models;
+  const na = d?.news_analysis;
+  const brief = na?.brief;
+  const topWinner = moversChart[0];
 
   const generateReport = async () => {
     setErr(null);
@@ -44,168 +76,254 @@ export default function Desk() {
 
   return (
     <div className="space-y-[21px]">
-      <PageHead
-        code={`AXIA · DESK · ${variant}`}
-        title={d ? `Calls made ${day(d.decision_date)} · ${d.outcome_window}` : "Desk"}
-        sub={`Will each Nifty 50 stock beat the Nifty 50 over the ${variant === "H1" ? "next 5 sessions" : "next 4 weeks"}? Deterministic financial models → multi-juror pool (Gemini 3.8 Flash + Decision-1) → sector track record → tier.`}
-        right={
-          <>
-            <button className="btn" disabled={running} onClick={() => start(`/nifty/run?variant=${variant}`)}>
-              re-run desk
-            </button>
-            <button
-              className="btn btn-primary"
-              disabled={running || !d?.gemini_juror?.configured || variant !== "H1"}
-              title={d?.gemini_juror?.configured ? "Score 50 anonymised packets with Gemini 3.8 Flash" : "Set GEMINI_API_KEY in .env"}
-              onClick={() => { setErr(null); start("/nifty/gemini/jury?samples=3"); }}
-            >
-              run juror (3.8-flash)
-            </button>
-            <button
-              className="btn btn-ambient"
-              disabled={running || !d?.decision_model?.configured}
-              title="Fast calibrated zero-output-token scoring via gemini-decision-1"
-              onClick={() => { setErr(null); start("/nifty/gemini/decision"); }}
-            >
-              run decision-1
-            </button>
-          </>
-        }
-      />
+      {/* Opening Gemini Identity Hero */}
+      <div className="panel panel-ambient axia-enter p-[21px] relative overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_80%_at_90%_20%,rgba(216,169,75,0.10),transparent_60%)]" />
+        <div className="relative flex flex-wrap items-center justify-between gap-[21px]">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-[6px] border border-ambient/40 bg-ink-0/90 flex items-center justify-center shadow-[0_0_24px_-6px_rgba(45,212,191,0.5)]">
+              <GeminiLogo size={30} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 text-2xs uppercase tracking-[0.22em] text-ambient">
+                <span>Powered by Gemini</span>
+                <span className="text-fg-dim">·</span>
+                <span>Nifty 50 · {day(d?.decision_date)}</span>
+              </div>
+              <h1 className="text-[24px] leading-[1.2] font-display font-semibold text-fg mt-0.5">
+                AXIA <span className="text-amber font-normal">the Gemini Financial Assistant</span>
+              </h1>
+              <p className="prose-x text-[13px] text-fg-muted mt-0.5">
+                Clear prices, visual market trends, live news mood, and grounded AI insights across India&apos;s top 50 companies.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/nifty/recap" className="btn btn-primary">
+              {recap?.ready ? "▶ Watch 1-Week Recap Video" : "⏳ 1-Week Recap Video"}
+            </Link>
+            <Link href="/nifty/news" className="btn btn-ambient">News &amp; Catalysts →</Link>
+            <Link href="/nifty/ask" className="btn">Ask AXIA →</Link>
+          </div>
+        </div>
+      </div>
+
       <Err e={error || err} />
-      <JobBox job={job} label="desk" />
+      <JobBox job={job} label="update" />
+
       {d && (
         <>
-          <div className={`axia-enter stagger-1 rounded-[3px] border px-[13px] py-2 text-[12.5px] prose-x ${
-            d.skill_claim?.met
-              ? "border-up/60 text-up bg-up/5"
-              : "border-amber/45 text-amber bg-amber/5"
-          }`}>
-            {d.skill_claim?.met
-              ? "Skill demonstrated under the pre-registered rule. Tiers below may include recommendations."
-              : "No demonstrated skill yet under the pre-registered rule (52-week Brier skill > 0 with a 90% interval above 0, and Diebold-Mariano p < 0.025 Bonferroni). The desk therefore withholds recommendations until a sector earns trust."}
-            <Link href="/nifty/track" className="ml-2 text-ambient underline hover:text-fg transition-colors">see the evidence →</Link>
+          <div className="grid grid-cols-1 lg:grid-cols-golden gap-[21px] axia-enter">
+            <Panel title={`This week · ${d.outcome_window}`}>
+              <div className="flex items-start gap-3">
+                <span className={`mt-1 h-2.5 w-2.5 rounded-full shrink-0 ${d.verdict?.actionable_calls ? "bg-amber" : "bg-up"}`} />
+                <div>
+                  <div className="text-[18px] font-display font-semibold text-fg">{d.verdict?.headline}</div>
+                  <div className="prose-x text-[13px] text-fg-muted mt-1 max-w-2xl">{d.verdict?.why}</div>
+                  <Link href="/nifty/track" className="text-2xs text-ambient hover:underline mt-2 inline-block">how we know →</Link>
+                </div>
+              </div>
+            </Panel>
+            <Panel title={`Worth reading · ${d.attention?.length || 0}`} right={<Link href="/nifty/news" className="text-2xs text-ambient hover:underline">all news →</Link>}>
+              {d.attention?.length ? (
+                <ul className="space-y-2">
+                  {d.attention.map((a: Any, i: number) => (
+                    <li key={i} className="text-[12.5px]">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-amber font-medium shrink-0">{a.symbols.join(", ")}</span>
+                        <a href={a.link} target="_blank" rel="noreferrer" className="prose-x text-fg hover:text-amber line-clamp-2">{a.headline}</a>
+                      </div>
+                      <div className="text-2xs text-fg-dim pl-0.5">
+                        {a.why} · {a.tier?.startsWith("T1") ? "official filing" : a.reported_by > 1 ? `reported by ${a.reported_by} sources` : "one source so far"}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <div className="prose-x text-[12.5px] text-fg-muted">Nothing alarming in the news about Nifty 50 companies right now.</div>}
+            </Panel>
           </div>
 
-          <div className="panel axia-enter stagger-2 flex flex-wrap">
-            <Stat label="mode" value={<Badge v="LIVE" />} sub={`decided ${day(d.decision_date)}`} />
-            {ORDER.map((t) => (
-              <Stat
-                key={t}
-                label={t.replaceAll("_", " ").toLowerCase()}
-                value={d.tiers[t] || 0}
-                tone={t === "PRESCRIBE" || t === "RECOMMEND" ? "up" : t === "NOT_ADVISED" ? "down" : undefined}
-              />
-            ))}
-            <Stat label="Nifty 50" value={num(ctx.nifty_close, 0)} sub={ctx.nifty_above_200dma ? "above 200-day avg" : "below 200-day avg"} />
-            <Stat label="India VIX" value={num(ctx.india_vix, 2)} sub={`Nifty P/E ${num(ctx.nifty_pe, 1)}`} />
+          <div className="panel axia-enter stagger-1 flex flex-wrap">
+            <Stat label="Nifty 50" value={num(ctx.nifty_close, 0)} sub={ctx.nifty_above_200dma ? "Healthy · above 200-day avg" : "Below 200-day avg"} tone={ctx.nifty_above_200dma ? "up" : "amber"} />
+            <Stat label="India VIX" value={num(ctx.india_vix, 2)} sub={`Market P/E ${num(ctx.nifty_pe, 1)}`} />
+            <Stat label="Top 1W Gainer" value={topWinner ? `${topWinner.name} +${topWinner.pct1w}%` : "—"} tone="up" sub="Past 5 sessions" />
             <Stat
-              label="Gemini 3.8 juror"
-              value={d.gemini_juror?.used ? "in jury" : d.gemini_juror?.configured ? "ready" : "not set"}
-              sub={d.gemini_juror?.model}
-              tone={d.gemini_juror?.used ? "ambient" : undefined}
+              label="News Mood"
+              value={na?.used ? `${na.counts?.bullish ?? 0} positive · ${na.counts?.material ?? 0} key` : "Ready"}
+              sub={`${na?.counts?.analyzed ?? 0} headlines scored`}
+              tone="ambient"
             />
-            <Stat
-              label="Decision-1"
-              value={d.decision_model?.used ? "scored" : d.decision_model?.configured ? "ready" : "not set"}
-              sub={d.decision_model?.model || "gemini-decision-1"}
-              tone={d.decision_model?.used ? "amber" : undefined}
-            />
+            <Stat label="Calls to act on" value={d.verdict?.actionable_calls ?? 0} sub="only where AXIA's record is proven" tone={d.verdict?.actionable_calls ? "amber" : undefined} />
           </div>
+
+          {/* 3-Card Visual Charts & Highlights Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-[21px]">
+            <Panel className="stagger-2" title="This Week's Movers (1W %)">
+              <Bars data={moversChart} x="name" y="pct1w" fmt={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`} signedColor height={190} />
+            </Panel>
+            <Panel className="stagger-3" title="Sector 3-Month Trend (%)">
+              <Bars data={sectorChart} x="sector" y="mom3m" fmt={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`} signedColor height={190} />
+            </Panel>
+            <Panel ambient className="stagger-4" title="Gemini's read of the news (interpretation)" right={<Link href="/nifty/news" className="text-2xs text-ambient hover:underline">all news →</Link>}>
+              {brief ? (
+                <div className="space-y-2 text-[12px]">
+                  <p className="prose-x text-fg leading-[1.5]">{brief.executive_summary}</p>
+                  <div className="pt-1 border-t border-ink-line/60 text-2xs text-amber">{brief.macro_regime}</div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="prose-x text-[12px] text-fg-muted">Run live news analysis to see today&apos;s positive catalysts and sector mood.</p>
+                  <button className="btn btn-ambient" disabled={running} onClick={() => start("/nifty/news/analyze")}>analyze news</button>
+                </div>
+              )}
+            </Panel>
+          </div>
+
+          {inTheNews.length > 0 && (
+            <Panel
+              className="stagger-4"
+              title={`Stocks in the News Today (${inTheNews.length})`}
+              right={<Link href="/nifty/news" className="text-2xs text-ambient hover:underline">full news feed →</Link>}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[13px]">
+                {inTheNews.map((c: Any) => {
+                  const bull = c.news?.sentiment === "bullish";
+                  const bear = c.news?.sentiment === "bearish";
+                  return (
+                    <Link
+                      key={c.symbol}
+                      href={`/nifty/stock/${c.symbol}`}
+                      className={`group border rounded-[4px] p-2.5 transition-all duration-200 hover:-translate-y-[2px] active:scale-[0.985] ${
+                        bull ? "border-up/45 bg-up/5 hover:border-up" :
+                        bear ? "border-down/40 bg-down/5 hover:border-down" :
+                        "border-amber/35 bg-amber/5 hover:border-amber"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display font-semibold text-fg group-hover:text-amber transition-colors">
+                          {c.symbol} <span className="text-2xs font-mono text-fg-dim font-normal">₹{c.close?.toLocaleString("en-IN", { maximumFractionDigits: 1 })}</span>
+                        </span>
+                        <span className={`text-[10px] uppercase px-1.5 py-0.5 rounded-[2px] font-medium ${
+                          bull ? "bg-up/20 text-up" : bear ? "bg-down/20 text-down" : "bg-amber/20 text-amber"
+                        }`}>
+                          {c.news.sentiment}
+                        </span>
+                      </div>
+                      <div className="prose-x text-[12px] text-fg-muted mt-1 line-clamp-2">{c.news.top_headline}</div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </Panel>
+          )}
 
           <div className="grid grid-cols-1 xl:grid-cols-golden gap-[21px] items-start">
             <Panel
-              className="stagger-3"
-              title={<span>Nifty 50 Decision Matrix · {calls.length} calls</span>}
+              className="stagger-5"
+              title={<span>Nifty 50 Companies · {calls.length}</span>}
               right={
-                <span className="flex flex-wrap items-center gap-2">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onClick={() => setViewMode("all")} className={`btn py-1 text-[10.5px] ${viewMode === "all" ? "btn-primary" : ""}`}>All 50</button>
+                  <button type="button" onClick={() => setViewMode("gainers")} className={`btn py-1 text-[10.5px] ${viewMode === "gainers" ? "btn-primary" : ""}`}>Top 1W Movers</button>
+                  <button type="button" onClick={() => setViewMode("news")} className={`btn py-1 text-[10.5px] ${viewMode === "news" ? "btn-ambient" : ""}`}>In News ({(d?.calls || []).filter((x: Any) => x.news).length})</button>
                   <input
-                    className="input text-[11px] w-40 py-1"
-                    placeholder="Filter symbol / sector…"
+                    className="input text-[11px] w-36 py-1"
+                    placeholder="Search stock…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
-                  <select className="input text-[11px] py-1" value={filter} onChange={(e) => setFilter(e.target.value)}>
-                    <option value="all">all tiers</option>
-                    {ORDER.map((t) => <option key={t} value={t}>{t.replaceAll("_", " ").toLowerCase()}</option>)}
-                  </select>
                 </span>
               }
-              bodyClass="max-h-[72vh] overflow-auto"
+              bodyClass="max-h-[70vh] overflow-auto"
             >
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>stock</th>
+                    <th>company</th>
                     <th>sector</th>
-                    <th>tier</th>
-                    <th className="num">p* beat</th>
-                    <th className="num">quant</th>
-                    <th className="num">3.8-flash</th>
-                    <th className="num">decision-1</th>
-                    <th className="num">exp. excess</th>
-                    <th className="num">sector C</th>
-                    <th>jurors M1–M4</th>
+                    <th className="num">price ₹</th>
+                    <th className="num">1W %</th>
+                    <th className="num">3M %</th>
+                    <th>AXIA&apos;s call</th>
+                    <th>news</th>
                   </tr>
                 </thead>
                 <tbody>
                   {calls.map((c: Any, idx: number) => {
                     const isOpen = expanded === c.symbol;
+                    const rowCls = c.news?.sentiment === "bullish"
+                      ? "row-news-bull"
+                      : c.news?.sentiment === "bearish"
+                        ? "row-news-bear"
+                        : c.news
+                          ? "row-news-neutral"
+                          : "";
                     return (
                       <Fragment key={c.symbol}>
                         <tr
-                          className={`row-click axia-row ${isOpen ? "bg-ink-2/95" : ""}`}
-                          style={{ animationDelay: `${Math.min(idx * 12, 240)}ms` }}
+                          className={`row-click axia-row ${rowCls} ${isOpen ? "bg-ink-2/95" : ""}`}
+                          style={{ animationDelay: `${Math.min(idx * 8, 200)}ms` }}
                           onClick={() => setExpanded(isOpen ? null : c.symbol)}
                         >
                           <td>
                             <div className="flex items-center gap-1.5">
                               <span className={`text-2xs transition-transform duration-200 ${isOpen ? "rotate-90 text-amber" : "text-fg-dim"}`}>▸</span>
-                              <Link className="hover:text-amber font-medium" href={`/nifty/stock/${c.symbol}`} onClick={(e) => e.stopPropagation()}>
+                              <Link className="hover:text-amber font-medium text-fg" href={`/nifty/stock/${c.symbol}`} onClick={(e) => e.stopPropagation()}>
                                 {c.symbol}
                               </Link>
                             </div>
-                            <div className="text-2xs text-fg-dim pl-3.5">{c.name}</div>
+                            <div className="text-2xs text-fg-dim pl-3.5 truncate max-w-[140px]">{c.name}</div>
                           </td>
-                          <td className="text-fg-muted">{c.group}</td>
-                          <td><Badge v={c.tier} /></td>
-                          <td className={`num font-medium ${c.p_star > 0.5 ? "text-up" : "text-fg-muted"}`}>{num(c.p_star, 3)}</td>
-                          <td className="num text-fg-muted">{num(c.p_main, 3)}</td>
-                          <td className="num text-syn">{c.p_gemini == null ? "—" : num(c.p_gemini, 3)}</td>
-                          <td className="num text-ambient">{c.p_decision == null ? "—" : num(c.p_decision, 3)}</td>
-                          <td className="num">{pct(c.mu, 2)}</td>
-                          <td className="num">{num(c.sector_C, 2)}</td>
-                          <td className="text-2xs whitespace-nowrap">
-                            {Object.values(c.jurors).map((p: Any, i) => (
-                              <span key={i} className={p > 0.5 ? "text-up" : "text-down"}>{num(p, 2)} </span>
-                            ))}
+                          <td className="text-fg-muted text-[11px]">{c.group}</td>
+                          <td className="num text-fg font-medium">{c.close == null ? "—" : c.close.toLocaleString("en-IN", { maximumFractionDigits: 1 })}</td>
+                          <td className={`num ${(c.rev_1w ?? 0) >= 0 ? "text-up" : "text-down"}`}>{pct(c.rev_1w, 1)}</td>
+                          <td className={`num ${(c.mom_3m ?? 0) >= 0 ? "text-up" : "text-down"}`}>{pct(c.mom_3m, 1)}</td>
+                          <td title={`${c.view_plain}. ${c.track_plain}.`}>
+                            <span className={`text-[11.5px] ${c.tier === "INSUFFICIENT_EVIDENCE" || c.tier === "NEUTRAL" ? "text-fg-muted" :
+                              c.tier === "NOT_ADVISED" ? "text-down" : "text-up"}`}>{c.call_plain}</span>
+                            {c.red_flag && <span className="ml-1.5 text-2xs text-down">· news to read</span>}
+                          </td>
+                          <td>
+                            {c.news ? (
+                              <span
+                                title={c.news.top_headline}
+                                className={`inline-flex items-center gap-1 text-[10px] font-medium border px-1.5 py-0.5 rounded-[3px] whitespace-nowrap ${
+                                  c.news.sentiment === "bullish" ? "text-up bg-up/15 border-up/50" :
+                                  c.news.sentiment === "bearish" ? "text-down bg-down/15 border-down/50" :
+                                  "text-amber bg-amber/15 border-amber/40"
+                                }`}
+                              >
+                                {c.news.sentiment === "bullish" ? "▲" : c.news.sentiment === "bearish" ? "▼" : "●"} {c.news.count} {c.news.sentiment}
+                              </span>
+                            ) : <span className="text-fg-dim text-2xs">—</span>}
                           </td>
                         </tr>
-                        {isOpen && (
-                          <tr key={`${c.symbol}-detail`}>
-                            <td colSpan={10} className="bg-ink-0/90 border-b border-amber/30 p-[13px]">
-                              <div className="axia-drawer grid grid-cols-1 md:grid-cols-2 gap-[13px]">
-                                <div>
-                                  <div className="text-2xs uppercase tracking-wider text-amber mb-1">Top Quant Drivers (logit)</div>
-                                  <div className="text-[12px] text-fg-muted">
-                                    {c.top_drivers.map((t: Any) => `${t.feature} ${signed(t.logit_contribution, 2)}`).join(" · ")}
+                        <tr>
+                          <td colSpan={7} className="!p-0 border-0">
+                            <div className={`drawer-grid ${isOpen ? "open" : ""}`}>
+                              <div className="drawer-inner">
+                                {isOpen && (
+                                  <div className="bg-ink-0/95 border-b border-amber/35 p-[13px] flex flex-wrap items-center justify-between gap-3">
+                                    <div className="space-y-1 max-w-xl">
+                                      <div className="text-[12.5px] text-fg">{c.view_plain}.</div>
+                                      <div className="text-[12px] text-fg-muted">{c.track_plain}{c.drivers_plain?.length ? ` · ${c.drivers_plain.join(" · ")}` : ""}</div>
+                                      {variant === "H1" && (c.p_gemini != null || c.p_decision != null) && (
+                                        <div className="text-2xs text-fg-dim">On trial, not yet scored: Gemini juror {c.p_gemini != null ? pct(c.p_gemini, 0) : "—"} · Decision-1 {c.p_decision != null ? pct(c.p_decision, 0) : "—"}</div>
+                                      )}
+                                      {c.news?.top_headline && (
+                                        <div className="prose-x text-[12px] text-ambient">Latest news: {c.news.top_headline}</div>
+                                      )}
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Link href={`/nifty/stock/${c.symbol}`} className="btn btn-primary text-[11px]">open full chart &amp; memo →</Link>
+                                      <Link href={`/nifty/ask?q=${encodeURIComponent(`Tell me about ${c.symbol} this week`)}`} className="btn text-[11px]">ask AXIA →</Link>
+                                    </div>
                                   </div>
-                                  <div className="text-2xs uppercase tracking-wider text-fg-dim mt-2 mb-0.5">Tier Rationale</div>
-                                  <div className="prose-x text-[12px] text-fg-muted">{(c.reasons || []).join("; ")}</div>
-                                </div>
-                                <div className="flex flex-col justify-between items-start md:items-end gap-2">
-                                  <div className="flex flex-wrap gap-2">
-                                    <Link href={`/nifty/stock/${c.symbol}`} className="btn btn-primary text-[11px]">open full dossier →</Link>
-                                    <Link href={`/nifty/ask?q=${encodeURIComponent(`Why is ${c.symbol} ${c.tier.replaceAll("_", " ")} this week?`)}`} className="btn text-[11px]">
-                                      ask Gemini 3.8 →
-                                    </Link>
-                                  </div>
-                                  <div className="text-2xs text-fg-dim">Click row again to collapse</div>
-                                </div>
+                                )}
                               </div>
-                            </td>
-                          </tr>
-                        )}
+                            </div>
+                          </td>
+                        </tr>
                       </Fragment>
                     );
                   })}
@@ -213,82 +331,34 @@ export default function Desk() {
               </table>
             </Panel>
 
-            <div className="space-y-[21px]">
-              <Panel
-                ambient
-                className="stagger-4"
-                title={<span>Gemini 3.1 Pro · Weekly Research Note</span>}
-                right={
-                  <button className="btn btn-primary text-[11px] py-1" disabled={reportBusy || !d?.gemini_juror?.configured} onClick={generateReport}>
-                    {reportBusy ? "synthesizing…" : rep?.report ? "refresh note" : "generate note"}
-                  </button>
-                }
-              >
-                {rep?.report ? (
-                  <div className="axia-drawer space-y-2">
-                    <div className="flex items-center justify-between text-2xs">
-                      <span className="text-fg-dim">model: <span className="text-amber">{rep.model}</span></span>
-                      {rep.verified ? <Badge v="pass" title="All numbers verified against computed packet" /> : <Badge v="warn" />}
-                    </div>
-                    <div className="prose-x text-[12.5px] whitespace-pre-wrap text-fg max-h-[360px] overflow-auto pr-1">
-                      {rep.report}
-                    </div>
+            <Panel
+              ambient
+              className="stagger-5"
+              title="AXIA Weekly Summary"
+              right={
+                <button className="btn btn-primary text-[11px] py-1" disabled={reportBusy || !d?.gemini_juror?.configured} onClick={generateReport}>
+                  {reportBusy ? "writing…" : rep?.report ? "refresh" : "generate"}
+                </button>
+              }
+            >
+              {rep?.report ? (
+                <div className="axia-drawer space-y-2 max-h-[540px] overflow-auto pr-1">
+                  <div className="flex items-center justify-between text-2xs">
+                    <span className="text-fg-dim">by {rep.model}</span>
+                    {rep.verified ? <Badge v="pass" title="Numbers verified" /> : <Badge v="warn" />}
                   </div>
-                ) : (
-                  <div className="prose-x text-[12.5px] text-fg-muted space-y-2">
-                    <p>Generate a grounded weekly research note using <span className="text-amber">gemini-3.1-pro-preview</span>. Every numeric value in the output is verified against computed packet metrics.</p>
-                    <div className="text-2xs text-fg-dim">Click <b>generate note</b> above to synthesize this week's {variant} briefing.</div>
-                  </div>
-                )}
-              </Panel>
-
-              <Panel className="stagger-5" title="Active Gemini Model Stack">
-                <div className="space-y-2 text-[12px]">
-                  <div className="flex items-center justify-between border-b border-ink-line/60 pb-1.5">
-                    <span className="text-fg-muted">Decision Model (0 output tokens)</span>
-                    <span className="text-amber">{models?.decision || "gemini-decision-1"}</span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-ink-line/60 pb-1.5">
-                    <span className="text-fg-muted">Primary LLM (Juror & Q&A)</span>
-                    <span className="text-fg">{models?.llms?.primary || "gemini-3.8-flash"}</span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-ink-line/60 pb-1.5">
-                    <span className="text-fg-muted">Pro LLM (Weekly Synthesis)</span>
-                    <span className="text-fg">{models?.llms?.pro || "gemini-3.1-pro-preview"}</span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-ink-line/60 pb-1.5">
-                    <span className="text-fg-muted">Fast-Lite (News Claims)</span>
-                    <span className="text-fg">{models?.llms?.fast || "gemini-3.5-flash-lite"}</span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-ink-line/60 pb-1.5">
-                    <span className="text-fg-muted">Research Agent (Web)</span>
-                    <span className="text-ambient">{models?.research?.standard || "deep-research-preview-04-2026"}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-fg-muted">Embeddings (Memory & Analogues)</span>
-                    <span className="text-fg">{models?.embedding?.multimodal || "gemini-embedding-2"}</span>
-                  </div>
+                  <ProseBlock text={rep.report} />
                 </div>
-                <div className="mt-3 pt-2 border-t border-ink-line/60 flex flex-wrap gap-2">
-                  <Link href="/nifty/ask" className="btn text-[11px]">Ask & Deep Research →</Link>
-                  <Link href="/nifty/news" className="btn text-[11px]">News Claims (3.5-lite) →</Link>
+              ) : (
+                <div className="prose-x text-[12.5px] text-fg-muted">
+                  Click <b>generate</b> for a plain-English weekly summary of the Nifty 50 desk.
                 </div>
-              </Panel>
-            </div>
-          </div>
-
-          <div className="text-2xs text-fg-dim pt-1">
-            Data: NSE end-of-day files, last session {d.data?.last_session}, version {d.data?.version?.slice(0, 12)}. Generated {d.generated_at?.slice(0, 16)}.
-            p* = jury probability (logarithmic pool, weights earned by past Brier scores). Exp. excess = ridge estimate vs Nifty over the window, before costs (round trip ≈ 0.30%). {d.disclaimer}
+              )}
+            </Panel>
           </div>
         </>
       )}
       {!d && !error && <div className="text-fg-dim">loading…</div>}
-      {error?.includes("No desk run") && (
-        <button className="btn btn-primary" onClick={() => post(`/nifty/run?variant=${variant}`).then(() => reload()).catch((e) => setErr(e.message))}>
-          build the desk
-        </button>
-      )}
     </div>
   );
 }

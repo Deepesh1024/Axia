@@ -146,7 +146,7 @@ def test_gemini_model_placement_and_offline_guards():
     desc = llm.describe()
     assert desc["models"]["llms"]["primary"] == settings.gemini_model == "gemini-3.8-flash"
     assert desc["models"]["llms"]["pro"] == "gemini-3.1-pro-preview"
-    assert desc["models"]["llms"]["fast"] == "gemini-3.5-flash-lite"
+    assert desc["models"]["llms"]["fast"] == "gemini-3.8-flash"
     assert desc["models"]["decision"] == "gemini-decision-1"
     assert desc["models"]["research"]["standard"] == "deep-research-preview-04-2026"
     assert desc["models"]["embedding"]["multimodal"] == "gemini-embedding-2"
